@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Interior Tracker | സൈറ്റ് കണക്ക്</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans Malayalam -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Malayalam"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f4f6f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ==================== PRINT / A4 PDF STYLES ==================== */
+    #print-area { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        color: #0f172a !important;
+        font-family: "Noto Sans Malayalam", Inter, sans-serif !important;
+      }
+      #app-shell, #toast, #modal-settings, #modal-site, #modal-tx, #modal-confirm, #modal-viewer, #fab-container {
+        display: none !important;
+      }
+      #print-area { display: block !important; width: 100% !important; }
+      .print-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+      table.print-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      table.print-table th, table.print-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+      table.print-table th {
+        background-color: #f1f5f9 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        font-weight: 700;
+      }
+      .bg-tint { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased pb-24">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] hidden px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900 transition-all duration-200 flex items-center gap-2 max-w-[90vw]">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toast-msg">Saved</span>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 shadow-sm">
+      <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="btn-back" onclick="navigateHome()" class="hidden p-2 -ml-2 rounded-xl hover:bg-slate-100 active:scale-95 transition">
+            <i data-lucide="arrow-left" class="w-5 h-5 text-slate-700"></i>
+          </button>
+          <div id="header-logo" class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="home" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-title" class="text-base font-bold text-slate-900 truncate leading-tight">Interior Tracker</h1>
+            <p id="header-subtitle" class="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
+              <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>
+              <span id="sync-text">കണക്ട് ചെയ്യുന്നു...</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Sheet Sync Indicator Button -->
+          <button id="btn-sheet-sync" onclick="syncToGoogleSheet()" title="Google Sheet Sync" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 flex items-center justify-center relative active:scale-95 transition">
+            <i data-lucide="refresh-cw" id="sheet-sync-icon" class="w-4 h-4"></i>
+            <span id="sheet-sync-dot" class="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white absolute -top-0.5 -right-0.5"></span>
+          </button>
+          <!-- Active Device User Badge -->
+          <div id="active-user-badge" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-bold flex items-center gap-1 select-none">
+            <i data-lucide="user-check" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="active-user-pill" class="max-w-[64px] truncate">User</span>
+          </div>
+          <button onclick="openSettingsModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 active:scale-95 transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main App Container -->
+    <main class="max-w-lg mx-auto px-3.5 pt-3.5">
+
+      <!-- ==================== DASHBOARD VIEW ==================== -->
+      <section id="view-dashboard" class="space-y-3.5 fade-in">
+
+        <!-- Collapsible Summary Card with Switcher -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+          <div class="grid grid-cols-2 gap-1 p-1.5 bg-slate-100/80 border-b border-slate-200/70">
+            <button id="sum-mode-open" onclick="setSummaryMode('open')" class="py-1.5 px-2 rounded-xl text-[11px] font-bold bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1 transition">
+              <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+              <span id="lbl-sum-open">ഓപ്പൺ സൈറ്റ് സമ്മറി</span>
+            </button>
+            <button id="sum-mode-all" onclick="setSummaryMode('all')" class="py-1.5 px-2 rounded-xl text-[11px] font-semibold text-slate-600 flex items-center justify-center gap-1 transition">
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              <span id="lbl-sum-all">ഓവറോൾ സമ്മറി</span>
+            </button>
+          </div>
+
+          <button onclick="toggleOverallSummary()" class="w-full px-4 py-3 flex items-center justify-between text-left active:bg-slate-50 transition">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <i data-lucide="pie-chart" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 id="ov-title-text" class="text-sm font-bold text-slate-900">ഓപ്പൺ സൈറ്റ് സമ്മറി</h2>
+                <p id="overall-mini-net" class="text-[11px] font-semibold text-emerald-600">Net: ₹0</p>
+              </div>
+            </div>
+            <i id="overall-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200"></i>
+          </button>
+
+          <div id="overall-summary-body" class="hidden border-t border-slate-100 px-4 py-3 bg-slate-50/60 space-y-3">
+            <div id="ov-closed-note" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-[10px] font-semibold text-emerald-800 flex items-center gap-1.5">
+              <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+              <span id="ov-closed-note-text"></span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-white rounded-xl p-2 border border-emerald-100 shadow-sm">
+                <p id="lbl-ov-income" class="text-[10px] text-slate-500 font-medium">വരുമാനം</p>
+                <p id="ov-income" class="text-sm font-bold text-emerald-600 mt-0.5">₹0</p>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-rose-100 shadow-sm">
+                <p id="lbl-ov-expense" class="text-[10px] text-slate-500 font-medium">ചെലവ്</p>
+                <p id="ov-expense" class="text-sm font-bold text-rose-600 mt-0.5">₹0</p>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-indigo-100 shadow-sm">
+                <p id="lbl-ov-profit" class="text-[10px] text-slate-500 font-medium">ലാഭം / ബാലൻസ്</p>
+                <p id="ov-profit" class="text-sm font-bold text-indigo-700 mt-0.5">₹0</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div class="bg-white rounded-xl p-2.5 border border-slate-200/70">
+                <p id="ov-p1-name" class="text-xs font-bold text-slate-800 truncate">Partner 1</p>
+                <div class="mt-1.5 space-y-1 text-[11px]">
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-paid">ചെലവാക്കിയത്:</span> <span id="ov-p1-paid" class="font-semibold text-rose-600">₹0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-recv">കിട്ടിയത്:</span> <span id="ov-p1-recv" class="font-semibold text-emerald-600">₹0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-trf">കൈമാറ്റം:</span> <span id="ov-p1-trf" class="font-semibold text-sky-600">₹0</span></div>
+                  <div class="flex justify-between border-t border-slate-100 pt-1"><span class="text-slate-600 font-medium lbl-share">ലാഭ വിഹിതം:</span> <span id="ov-p1-share" class="font-bold text-indigo-600">₹0</span></div>
+                </div>
+              </div>
+              <div class="bg-white rounded-xl p-2.5 border border-slate-200/70">
+                <p id="ov-p2-name" class="text-xs font-bold text-slate-800 truncate">Partner 2</p>
+                <div class="mt-1.5 space-y-1 text-[11px]">
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-paid">ചെലവാക്കിയത്:</span> <span id="ov-p2-paid" class="font-semibold text-rose-600">₹0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-recv">കിട്ടിയത്:</span> <span id="ov-p2-recv" class="font-semibold text-emerald-600">₹0</span></div>
+                  <div class="flex justify-between"><span class="text-slate-500 lbl-trf">കൈമാറ്റം:</span> <span id="ov-p2-trf" class="font-semibold text-sky-600">₹0</span></div>
+                  <div class="flex justify-between border-t border-slate-100 pt-1"><span class="text-slate-600 font-medium lbl-share">ലാഭ വിഹിതം:</span> <span id="ov-p2-share" class="font-bold text-indigo-600">₹0</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="ov-settlement-box" class="bg-indigo-50 border border-indigo-200/70 rounded-xl px-3 py-2 text-xs text-indigo-900 font-medium flex items-center gap-2">
+              <i data-lucide="arrow-left-right" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+              <span id="ov-settlement-text"></span>
+            </div>
+
+            <button id="ov-print-btn" onclick="printOverallReport()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.99] transition">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i> <span id="ov-print-label"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sites Header -->
+        <div class="flex items-center justify-between pt-1">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+            <span id="lbl-sites-heading">സൈറ്റുകൾ</span>
+            <span id="sites-count" class="text-[11px] font-semibold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">0</span>
+          </h2>
+          <button onclick="openSiteModal()" class="text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl flex items-center gap-1 active:scale-95 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> <span id="lbl-btn-new-site">പുതിയ സൈറ്റ്</span>
+          </button>
+        </div>
+
+        <!-- Filter Tabs: All | Open | Closed -->
+        <div class="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-xl">
+          <button id="sf-btn-all" onclick="setSiteFilter('all')" class="py-1.5 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm transition"><span id="lbl-sf-all">എല്ലാം</span> (<span id="sf-cnt-all">0</span>)</button>
+          <button id="sf-btn-open" onclick="setSiteFilter('open')" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition"><span id="lbl-sf-open">നടക്കുന്നത്</span> (<span id="sf-cnt-open">0</span>)</button>
+          <button id="sf-btn-closed" onclick="setSiteFilter('closed')" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition"><span id="lbl-sf-closed">ക്ലോസ്ഡ്</span> (<span id="sf-cnt-closed">0</span>)</button>
+        </div>
+
+        <!-- Sites List -->
+        <div id="sites-list" class="space-y-3"></div>
+
+        <!-- Empty State for Sites -->
+        <div id="sites-empty" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="building-2" class="w-6 h-6"></i>
+          </div>
+          <h3 id="lbl-empty-sites-title" class="text-sm font-bold text-slate-800">സൈറ്റുകൾ ഒന്നും ഇല്ല</h3>
+          <p id="lbl-empty-sites-desc" class="text-xs text-slate-500 mt-1">പുതിയ സൈറ്റ് തുടങ്ങാൻ താഴെയുള്ള ബട്ടൺ അമർത്തുക.</p>
+          <button id="lbl-empty-sites-btn" onclick="openSiteModal()" class="mt-4 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl shadow-sm hover:bg-indigo-700 active:scale-95 transition">
+            + സൈറ്റ് ചേർക്കുക
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== SITE DETAIL VIEW ==================== -->
+      <section id="view-site" class="hidden space-y-3.5 fade-in">
+
+        <!-- Closed Banner -->
+        <div id="sd-closed-banner" class="hidden bg-emerald-600 text-white rounded-2xl p-3 flex items-center justify-between gap-2 shadow-sm">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="check-circle-2" class="w-5 h-5 shrink-0"></i>
+            <div class="min-w-0">
+              <p id="lbl-closed-banner-title" class="text-xs font-bold leading-tight">കണക്ക് ക്ലോസ് ചെയ്തു</p>
+              <p id="sd-closed-meta" class="text-[10px] text-emerald-100 truncate"></p>
+            </div>
+          </div>
+          <button id="lbl-reopen-short" onclick="reopenCurrentSite()" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold active:scale-95 transition">
+            വീണ്ടും തുറക്കുക
+          </button>
+        </div>
+
+        <!-- Site Top Card -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="site-careof-badge" class="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                  <i data-lucide="award" class="w-3 h-3"></i>
+                  <span id="site-careof-text">C/O</span>
+                </span>
+                <span id="site-quote-badge" class="hidden inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                  <span id="site-quote-text"></span>
+                </span>
+              </div>
+              <p id="site-client-location" class="text-xs text-slate-500 mt-1 truncate"></p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="printSiteReport()" class="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 active:scale-95 transition">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="editCurrentSite()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 active:scale-95 transition">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="confirmDeleteCurrentSite()" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 active:scale-95 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-emerald-50/70 rounded-xl p-2 border border-emerald-100">
+              <p id="lbl-sd-income" class="text-[10px] font-medium text-emerald-800">വരുമാനം</p>
+              <p id="sd-income" class="text-sm font-bold text-emerald-700 mt-0.5">₹0</p>
+            </div>
+            <div class="bg-rose-50/70 rounded-xl p-2 border border-rose-100">
+              <p id="lbl-sd-expense" class="text-[10px] font-medium text-rose-800">ചെലവ്</p>
+              <p id="sd-expense" class="text-sm font-bold text-rose-700 mt-0.5">₹0</p>
+            </div>
+            <div class="bg-indigo-50/70 rounded-xl p-2 border border-indigo-100">
+              <p id="lbl-sd-balance" class="text-[10px] font-medium text-indigo-800">ബാലൻസ്</p>
+              <p id="sd-balance" class="text-sm font-bold text-indigo-700 mt-0.5">₹0</p>
+            </div>
+          </div>
+          <!-- Quotation Pending Bar -->
+          <div id="sd-quote-progress" class="hidden bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between text-[11px]">
+            <span id="sd-quote-label" class="font-semibold text-slate-600"></span>
+            <span id="sd-quote-pending" class="font-bold text-indigo-700"></span>
+          </div>
+        </div>
+
+        <!-- Side-by-side Dropdown Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-dd-profit" onclick="toggleSiteDropdown('profit')" class="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-3 py-2.5 flex items-center justify-between gap-1.5 text-left active:bg-slate-50 transition">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <div class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <i data-lucide="percent" class="w-3.5 h-3.5"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 id="lbl-dd-profit-title" class="text-[11px] font-bold text-slate-900 leading-tight truncate">ലാഭ വിഹിതം</h3>
+                <p id="dd-profit-mini" class="text-[9px] font-semibold text-indigo-600 truncate"></p>
+              </div>
+            </div>
+            <i id="dd-profit-chevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200"></i>
+          </button>
+
+          <button id="btn-dd-cats" onclick="toggleSiteDropdown('categories')" class="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-3 py-2.5 flex items-center justify-between gap-1.5 text-left active:bg-slate-50 transition">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <div class="w-6 h-6 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 id="lbl-dd-cats-title" class="text-[11px] font-bold text-slate-900 leading-tight truncate">വർക്ക് & കാറ്റഗറി</h3>
+                <p id="dd-cats-mini" class="text-[9px] font-semibold text-slate-500 truncate"></p>
+              </div>
+            </div>
+            <i id="dd-cats-chevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200"></i>
+          </button>
+        </div>
+
+        <!-- Dropdown Content: Profit & Share Summary -->
+        <div id="dd-profit-body" class="hidden bg-white rounded-2xl shadow-sm border border-indigo-200/80 p-3.5 space-y-3 fade-in">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl border border-slate-200/80 p-2.5 bg-slate-50/50">
+              <div class="flex items-center justify-between gap-1">
+                <p id="sd-p1-name" class="text-xs font-bold text-slate-800 truncate">Partner 1</p>
+                <span id="sd-p1-pct" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">65%</span>
+              </div>
+              <div class="mt-2 space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-slate-500 lbl-share">ലാഭ വിഹിതം:</span> <span id="sd-p1-share" class="font-bold text-indigo-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-paid">ചെലവാക്കിയത്:</span> <span id="sd-p1-paid" class="font-semibold text-rose-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-recv">കിട്ടിയത്:</span> <span id="sd-p1-recv" class="font-semibold text-emerald-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-trf">കൈമാറ്റം:</span> <span id="sd-p1-trf" class="font-semibold text-sky-600">₹0</span></div>
+                <div class="flex justify-between border-t border-slate-200/70 pt-1">
+                  <span class="text-slate-700 font-medium lbl-final">കയ്യിൽ വരേണ്ടത്:</span>
+                  <span id="sd-p1-final" class="font-bold text-slate-900">₹0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200/80 p-2.5 bg-slate-50/50">
+              <div class="flex items-center justify-between gap-1">
+                <p id="sd-p2-name" class="text-xs font-bold text-slate-800 truncate">Partner 2</p>
+                <span id="sd-p2-pct" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">35%</span>
+              </div>
+              <div class="mt-2 space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-slate-500 lbl-share">ലാഭ വിഹിതം:</span> <span id="sd-p2-share" class="font-bold text-indigo-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-paid">ചെലവാക്കിയത്:</span> <span id="sd-p2-paid" class="font-semibold text-rose-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-recv">കിട്ടിയത്:</span> <span id="sd-p2-recv" class="font-semibold text-emerald-600">₹0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500 lbl-trf">കൈമാറ്റം:</span> <span id="sd-p2-trf" class="font-semibold text-sky-600">₹0</span></div>
+                <div class="flex justify-between border-t border-slate-200/70 pt-1">
+                  <span class="text-slate-700 font-medium lbl-final">കയ്യിൽ വരേണ്ടത്:</span>
+                  <span id="sd-p2-final" class="font-bold text-slate-900">₹0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="sd-settlement-box" class="rounded-xl bg-indigo-50 border border-indigo-200/80 p-3 space-y-2.5">
+            <div class="text-xs font-bold text-indigo-950 flex items-center gap-2">
+              <i data-lucide="arrow-left-right" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+              <span id="sd-settlement-text"></span>
+            </div>
+            <div id="sd-settlement-actions" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Dropdown Content: Work & Category Summary -->
+        <div id="dd-cats-body" class="hidden bg-white rounded-2xl shadow-sm border border-amber-200/80 p-3.5 space-y-2.5 fade-in">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Transactions Filters -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 id="lbl-tx-heading" class="text-sm font-bold text-slate-800">ഇടപാടുകൾ</h3>
+            <span id="tx-count" class="text-[11px] font-semibold text-slate-500">0</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            <select id="filter-type" onchange="renderSiteTransactions()" class="text-xs font-medium bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            <select id="filter-category" onchange="renderSiteTransactions()" class="text-xs font-medium bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            <select id="filter-subtype" onchange="renderSiteTransactions()" class="text-xs font-medium bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            <select id="filter-partner" onchange="renderSiteTransactions()" class="text-xs font-medium bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+        </div>
+
+        <!-- Transactions List -->
+        <div id="transactions-list" class="space-y-2 pb-6"></div>
+
+        <div id="tx-empty" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+          <p id="lbl-tx-empty-title" class="text-xs font-semibold text-slate-600">ഇടപാടുകൾ ഒന്നും ഇല്ല</p>
+          <p id="lbl-tx-empty-desc" class="text-[11px] text-slate-400 mt-1">താഴെയുള്ള + ബട്ടൺ അമർത്തി ചേർക്കുക.</p>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Dedicated Print Area -->
+  <div id="print-area"></div>
+
+  <!-- Sticky FAB -->
+  <div id="fab-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-full max-w-lg px-4 z-30 pointer-events-none flex justify-end">
+    <button id="fab-btn" onclick="handleFabClick()" class="pointer-events-auto flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm px-5 py-3.5 rounded-2xl shadow-lg shadow-indigo-600/30 transition">
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span id="fab-label">പുതിയ സൈറ്റ്</span>
+    </button>
+  </div>
+
+  <!-- ==================== MODAL: SETTINGS ==================== -->
+  <div id="modal-settings" class="fixed inset-0 z-50 hidden modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4 fade-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="lbl-set-title" class="text-base font-bold text-slate-900">സെറ്റിംഗ്സ്</h3>
+          <p id="lbl-set-sub" class="text-[11px] text-slate-500">കമ്പനി, പാർട്ണർ, ഭാഷ, ഗൂഗിൾ ഷീറ്റ് സിങ്ക് എന്നിവ സെറ്റ് ചെയ്യുക</p>
+        </div>
+        <button onclick="closeModal('modal-settings')" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveSettings(event)" class="space-y-3">
+        <div>
+          <label id="lbl-set-company" class="block text-xs font-semibold text-slate-700 mb-1">കമ്പനിയുടെ പേര്</label>
+          <input id="set-company" type="text" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label id="lbl-set-p1" class="block text-xs font-semibold text-slate-700 mb-1">പാർട്ണർ 1 പേര്</label>
+            <input id="set-p1" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label id="lbl-set-p2" class="block text-xs font-semibold text-slate-700 mb-1">പാർട്ണർ 2 പേര്</label>
+            <input id="set-p2" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="bg-indigo-50/70 border border-indigo-200/70 rounded-2xl p-3">
+          <label id="lbl-set-dev-user" class="block text-xs font-bold text-indigo-900 mb-1">ഈ ഫോണിൽ എൻട്രി ചേർക്കുന്നത് ആരാണ്?</label>
+          <select id="set-device-user" class="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="p1" id="opt-dev-p1">Basil</option>
+            <option value="p2" id="opt-dev-p2">Hashim</option>
+          </select>
+          <p id="lbl-set-dev-hint" class="text-[10px] text-indigo-700 mt-1">പണം കിട്ടാനുള്ള ആൾക്ക് മാത്രമേ ടിക്ക് ചെയ്ത് ക്ലോസ് ചെയ്യാൻ കഴിയൂ.</p>
+        </div>
+
+        <!-- Language Switch -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <p id="lbl-set-lang" class="text-xs font-bold text-slate-900">ഭാഷ / Language</p>
+            <p id="lbl-set-lang-desc" class="text-[10px] text-slate-500">മലയാളം / English</p>
+          </div>
+          <button type="button" id="btn-lang-toggle" onclick="toggleLanguage()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-indigo-700 border border-slate-300 text-xs font-bold active:scale-95 transition">
+            <span id="lang-pill">EN</span>
+          </button>
+        </div>
+
+        <!-- Google Apps Script & Sheet Sync Section -->
+        <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label id="lbl-set-gas-title" class="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+              <i data-lucide="sheet" class="w-4 h-4 text-emerald-700"></i>
+              <span>Google Sheet & Apps Script</span>
+            </label>
+            <button type="button" onclick="toggleGasGuide()" class="text-[10px] font-bold text-emerald-700 underline">Script Code</button>
+          </div>
+          <div>
+            <label id="lbl-set-gas-url" class="block text-[10px] font-semibold text-emerald-900 mb-1">Apps Script Web App URL</label>
+            <input id="set-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="syncToGoogleSheet()" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> <span id="lbl-gas-push">Sync Now</span>
+            </button>
+            <button type="button" onclick="pullFromGoogleSheet()" class="py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition">
+              <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> <span id="lbl-gas-pull">Pull Sheet</span>
+            </button>
+          </div>
+          <div id="gas-code-box" class="hidden space-y-1.5 pt-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-slate-700">Code.gs (Apps Script)</span>
+              <button type="button" onclick="copyGasCode()" class="text-[10px] font-bold text-indigo-600">Copy</button>
+            </div>
+            <pre id="gas-code-pre" class="bg-slate-900 text-emerald-300 text-[9px] p-2.5 rounded-xl overflow-x-auto max-h-40 select-all">function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    writeSheet(ss, 'Settings', [['companyName','partner1','partner2','updatedAt'], [data.settings.companyName, data.settings.partner1, data.settings.partner2, new Date().toISOString()]]);
+    var siteRows = [['id','name','location','careOf','p1Share','p2Share','quoteType','quoteAmount','isClosed','categorySubMap']];
+    (data.sites || []).forEach(function(s){ siteRows.push([s.id,s.name,s.location||'',s.careOf||'',s.p1Share||0,s.p2Share||0,s.quoteType||'',s.quoteAmount||0,s.isClosed?true:false, JSON.stringify(s.categorySubMap||{})]); });
+    writeSheet(ss, 'Sites', siteRows);
+    var txRows = [['id','siteId','type','subCategory','category','partner','fromPartner','toPartner','amount','date','note']];
+    (data.transactions || []).forEach(function(t){ txRows.push([t.id,t.siteId,t.type,t.subCategory||'',t.category||'',t.partner||'',t.fromPartner||'',t.toPartner||'',t.amount||0,t.date||'',t.note||'']); });
+    writeSheet(ss, 'Transactions', txRows);
+    return ContentService.createTextOutput(JSON.stringify({ok:true, syncedAt:new Date().toISOString()})).setMimeType(ContentService.MimeType.JSON);
+  } catch(err) {
+    return ContentService.createTextOutput(JSON.stringify({ok:false, error:err.message})).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sites = readObjects(ss, 'Sites').map(function(s){
+    try { s.categorySubMap = s.categorySubMap ? JSON.parse(s.categorySubMap) : {}; } catch(err) { s.categorySubMap = {}; }
+    return s;
+  });
+  return ContentService.createTextOutput(JSON.stringify({
+    ok:true,
+    settings: readObjects(ss, 'Settings')[0] || null,
+    sites: sites,
+    transactions: readObjects(ss, 'Transactions')
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+function writeSheet(ss, name, rows) {
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+}
+function readObjects(ss, name) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) return [];
+  var vals = sh.getDataRange().getValues();
+  if (vals.length &lt; 2) return [];
+  var headers = vals[0];
+  return vals.slice(1).map(function(r){ var o={}; headers.forEach(function(h,i){ o[h]=r[i]; }); return o; });
+}</pre>
+          </div>
+        </div>
+
+        <button id="lbl-set-save" type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm active:scale-[0.99] transition">
+          സേവ് ചെയ്യുക
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD / EDIT SITE ==================== -->
+  <div id="modal-site" class="fixed inset-0 z-50 hidden modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4 fade-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="modal-site-title" class="text-base font-bold text-slate-900">പുതിയ സൈറ്റ്</h3>
+          <p id="lbl-site-sub" class="text-[11px] text-slate-500">ഓരോ വർക്ക് ടൈപ്പിനും സെപ്പറേറ്റ് സബ് കാറ്റഗറികൾ സെറ്റ് ചെയ്യുക</p>
+        </div>
+        <button onclick="closeModal('modal-site')" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveSite(event)" class="space-y-3">
+        <input type="hidden" id="site-id" />
+        <div>
+          <label id="lbl-site-name" class="block text-xs font-semibold text-slate-700 mb-1">സൈറ്റിന്റെ പേര് *</label>
+          <input id="site-name" type="text" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label id="lbl-site-loc" class="block text-xs font-semibold text-slate-700 mb-1">ക്ലയന്റ് / സ്ഥലം</label>
+          <input id="site-location" type="text" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <!-- Care Of & Share -->
+        <div class="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 space-y-2.5">
+          <div>
+            <label id="lbl-site-careof" class="block text-xs font-bold text-amber-900 mb-1">ആരുടെ കെയർ ഓഫ്? *</label>
+            <select id="site-careof" onchange="onCareOfChange()" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="p1" id="opt-co-p1">Basil</option>
+              <option value="p2" id="opt-co-p2">Hashim</option>
+              <option value="both" id="opt-co-both">രണ്ടുപേരും (50% / 50%)</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label id="lbl-site-share-title" class="text-[11px] font-semibold text-amber-900">പ്രോഫിറ്റ് ഷെയർ %</label>
+              <span id="lbl-site-share-total" class="text-[10px] text-amber-700">ആകെ 100%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label id="lbl-share-p1" class="block text-[10px] font-medium text-slate-600 mb-0.5">Basil (%)</label>
+                <input id="site-p1-share" type="number" min="0" max="100" value="65" oninput="syncShareInputs('p1')" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label id="lbl-share-p2" class="block text-[10px] font-medium text-slate-600 mb-0.5">Hashim (%)</label>
+                <input id="site-p2-share" type="number" min="0" max="100" value="35" oninput="syncShareInputs('p2')" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Party Quotation / Agreed Amount Section -->
+        <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-3 space-y-2">
+          <label id="lbl-site-quote-section" class="block text-xs font-bold text-indigo-900">പാർട്ടിക്ക് നൽകിയ കൊട്ടേഷൻ / എഗ്രീഡ് തുക</label>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label id="lbl-site-quote-type" class="block text-[10px] font-semibold text-indigo-800 mb-0.5">കരാർ രീതി</label>
+              <select id="site-quote-type" class="w-full rounded-xl border border-indigo-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div>
+              <label id="lbl-site-quote-amt" class="block text-[10px] font-semibold text-indigo-800 mb-0.5">തുക (₹)</label>
+              <input id="site-quote-amount" type="number" step="0.01" min="0" placeholder="0" class="w-full rounded-xl border border-indigo-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- PER-CATEGORY SUB-CATEGORY MAPPING SECTION -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label id="lbl-site-allowed-cats" class="text-xs font-bold text-slate-800">ഈ സൈറ്റിലെ വർക്ക് ടൈപ്പുകൾ</label>
+            <button type="button" onclick="toggleSiteNewBox('work')" class="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold flex items-center gap-0.5 transition">
+              <i data-lucide="plus" class="w-3 h-3"></i> <span id="lbl-site-add-work-btn">പുതിയ വർക്ക്</span>
+            </button>
+          </div>
+          <div id="site-new-work-box" class="hidden flex gap-1.5">
+            <input id="site-new-work-input" type="text" placeholder="Work name (e.g. Plumbing)" class="flex-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="addCustomWorkTypeFromSite()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+</button>
+          </div>
+          <div id="site-allowed-cats-grid" class="grid grid-cols-2 gap-1.5"></div>
+        </div>
+
+        <!-- Per-Category Sub-Category Configurator -->
+        <div class="bg-indigo-50/40 border border-indigo-200/80 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <label id="lbl-site-allowed-subs" class="block text-xs font-bold text-indigo-950">ഓരോ വർക്കിനുമുള്ള സബ് കാറ്റഗറികൾ</label>
+              <p id="lbl-site-cat-sub-hint" class="text-[10px] text-indigo-700">വർക്ക് ടാബ് മാറ്റി അതിനാവശ്യമുള്ള സബ് കാറ്റഗറികൾ ടിക്ക് ചെയ്യുക</p>
+            </div>
+            <button type="button" onclick="toggleSiteNewBox('sub')" class="shrink-0 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold flex items-center gap-0.5 transition">
+              <i data-lucide="plus" class="w-3 h-3"></i> <span id="lbl-site-add-sub-btn">പുതിയ സബ്</span>
+            </button>
+          </div>
+
+          <!-- Category Tabs inside Site Modal -->
+          <div id="site-cat-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+          <div id="site-new-sub-box" class="hidden flex gap-1.5">
+            <input id="site-new-sub-input" type="text" placeholder="Sub-category (e.g. Wood, Hardware)" class="flex-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="addCustomSubCategoryFromSite()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+</button>
+          </div>
+
+          <div id="site-allowed-subs-grid" class="grid grid-cols-2 gap-1.5"></div>
+        </div>
+
+        <button id="lbl-site-save" type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm active:scale-[0.99] transition">
+          സേവ് ചെയ്യുക
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD / EDIT TRANSACTION ==================== -->
+  <div id="modal-tx" class="fixed inset-0 z-50 hidden modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 space-y-2.5 fade-in max-h-[95vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="min-w-0">
+          <h3 id="modal-tx-title" class="text-base font-bold text-slate-900">ഇടപാട് ചേർക്കുക</h3>
+          <p id="modal-tx-site" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+        <button onclick="closeModal('modal-tx')" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveTransaction(event)" class="space-y-2.5">
+        <input type="hidden" id="tx-id" />
+        <input type="hidden" id="tx-type" value="expense" />
+
+        <!-- Type Toggle -->
+        <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+          <button type="button" id="btn-type-expense" onclick="setTxType('expense')" class="py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 text-white shadow-sm transition">ചെലവ്</button>
+          <button type="button" id="btn-type-income" onclick="setTxType('income')" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition">വരുമാനം</button>
+          <button type="button" id="btn-type-transfer" onclick="setTxType('transfer')" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition">കൈമാറ്റം</button>
+        </div>
+
+        <!-- 1. Partner -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+          <div id="tx-single-partner-wrap">
+            <div class="flex items-center justify-between mb-1">
+              <label id="tx-partner-label" class="text-[11px] font-bold text-slate-700">ആര് ചെലവാക്കി? *</label>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" id="btn-partner-p1" onclick="selectTxPartner('p1')" class="py-2 px-2 rounded-lg border text-xs font-bold truncate transition"></button>
+              <button type="button" id="btn-partner-p2" onclick="selectTxPartner('p2')" class="py-2 px-2 rounded-lg border text-xs font-bold truncate transition"></button>
+            </div>
+            <input type="hidden" id="tx-partner" value="p1" />
+          </div>
+
+          <div id="tx-transfer-partner-wrap" class="hidden grid grid-cols-2 gap-2">
+            <div>
+              <label id="lbl-trf-from" class="block text-[10px] font-bold text-sky-900 mb-0.5">കൊടുത്ത ആൾ *</label>
+              <select id="tx-from-partner" onchange="syncTransferTo()" class="w-full rounded-lg border border-sky-300 bg-white px-2 py-1.5 text-xs font-bold text-slate-800">
+                <option value="p1" id="opt-trf-from-p1">Basil</option>
+                <option value="p2" id="opt-trf-from-p2">Hashim</option>
+              </select>
+            </div>
+            <div>
+              <label id="lbl-trf-to" class="block text-[10px] font-bold text-sky-900 mb-0.5">വാങ്ങിയ ആൾ *</label>
+              <select id="tx-to-partner" class="w-full rounded-lg border border-sky-300 bg-slate-50 px-2 py-1.5 text-xs font-bold text-slate-800">
+                <option value="p2" id="opt-trf-to-p2">Hashim</option>
+                <option value="p1" id="opt-trf-to-p1">Basil</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Amount & Date -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label id="lbl-tx-amount" class="block text-[11px] font-bold text-slate-700 mb-0.5">തുക (₹) *</label>
+            <input id="tx-amount" type="number" step="0.01" min="0.01" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label id="lbl-tx-date" class="block text-[11px] font-bold text-slate-700 mb-0.5">തീയതി</label>
+            <input id="tx-date" type="date" required class="w-full rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- 3. EXPENSE ONLY: Main Category (Work Type) -> Dynamic Sub Category -->
+        <div id="tx-category-wrap" class="space-y-2">
+          <!-- Work Type (Main Category) -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label id="lbl-tx-main-cat" class="text-[11px] font-bold text-slate-800">മെയിൻ കാറ്റഗറി (വർക്ക് ടൈപ്പ്) *</label>
+              <button type="button" onclick="toggleAddMoreCats()" class="px-2 py-0.5 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold flex items-center gap-0.5 transition">
+                <i data-lucide="plus" class="w-3 h-3"></i> <span id="lbl-add-more-cat">ചേർക്കുക</span>
+              </button>
+            </div>
+            <div id="tx-cat-chips-wrap" class="flex flex-wrap gap-1.5"></div>
+            <div id="tx-add-cat-panel" class="hidden pt-1.5 border-t border-slate-200 space-y-1.5"></div>
+            <input type="hidden" id="tx-category" value="" />
+          </div>
+
+          <!-- Sub Category (Dynamically filtered for the selected Main Category) -->
+          <div id="tx-work-cat-section" class="hidden bg-indigo-50/50 border border-indigo-200/80 rounded-xl p-2 space-y-1.5 fade-in">
+            <div class="flex items-center justify-between">
+              <label id="lbl-tx-work-cat" class="text-[11px] font-bold text-indigo-950">സബ് കാറ്റഗറി *</label>
+              <button type="button" onclick="toggleAddMoreSubs()" class="px-2 py-0.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold flex items-center gap-0.5 transition">
+                <i data-lucide="plus" class="w-3 h-3"></i> <span id="lbl-add-more-sub">ചേർക്കുക</span>
+              </button>
+            </div>
+            <div id="tx-sub-chips-wrap" class="flex flex-wrap gap-1.5"></div>
+            <div id="tx-add-sub-panel" class="hidden pt-1.5 border-t border-indigo-200 space-y-1.5"></div>
+            <input type="hidden" id="tx-subcategory" value="" />
+          </div>
+
+          <!-- Sq.Ft Calculator (Visible only when Sq.Ft is selected) -->
+          <div id="tx-sqft-box" class="hidden bg-violet-50/70 border border-violet-200 rounded-xl p-2 grid grid-cols-2 gap-2">
+            <div>
+              <label id="lbl-sqft-area" class="block text-[10px] font-semibold text-violet-900 mb-0.5">അളവ് (Sq.Ft) *</label>
+              <input id="tx-sqft-area" type="number" step="0.01" min="0" placeholder="e.g. 450" oninput="calcSqFtAmount()" class="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900" />
+            </div>
+            <div>
+              <label id="lbl-sqft-rate" class="block text-[10px] font-semibold text-violet-900 mb-0.5">റേറ്റ് / Sq.Ft (₹) *</label>
+              <input id="tx-sqft-rate" type="number" step="0.01" min="0" placeholder="e.g. 120" oninput="calcSqFtAmount()" class="w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Notes -->
+        <div>
+          <input id="tx-note" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <!-- 5. Bill Attachment -->
+        <div class="flex items-center justify-between gap-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl px-2.5 py-2">
+          <input id="tx-file-input" type="file" accept="image/*,application/pdf" onchange="handleBillFile(event)" class="hidden" />
+          <button type="button" onclick="document.getElementById('tx-file-input').click()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1 shrink-0">
+            <i data-lucide="paperclip" class="w-3.5 h-3.5 text-indigo-600"></i> <span id="lbl-tx-attach-btn">ബില്ല് ചേർക്കുക</span>
+          </button>
+          <span id="tx-file-status" class="text-[10px] text-slate-500 truncate flex-1"></span>
+          <button id="tx-file-remove" type="button" onclick="removeBillAttachment()" class="hidden p-1 rounded-lg bg-rose-50 text-rose-600 shrink-0">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        </div>
+
+        <button type="submit" id="btn-tx-submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-sm active:scale-[0.99] transition">
+          സേവ് ചെയ്യുക
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BILL VIEWER ==================== -->
+  <div id="modal-viewer" class="fixed inset-0 z-[70] hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl p-4 space-y-3 fade-in max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div class="min-w-0">
+          <h4 id="viewer-title" class="text-sm font-bold text-slate-900 truncate">Bill</h4>
+          <p id="viewer-size" class="text-[10px] text-slate-500"></p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <a id="viewer-download" download="bill" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Save
+          </a>
+          <button onclick="closeModal('modal-viewer')" class="p-1.5 rounded-lg bg-slate-100 text-slate-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="viewer-body" class="flex-1 overflow-auto flex items-center justify-center bg-slate-50 rounded-xl p-2 min-h-[200px]"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRM ==================== -->
+  <div id="modal-confirm" class="fixed inset-0 z-[60] hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xs rounded-2xl shadow-2xl p-5 text-center space-y-4 fade-in">
+      <div id="confirm-icon-wrap" class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+        <i id="confirm-icon" data-lucide="alert-triangle" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h4 id="confirm-title" class="text-sm font-bold text-slate-900"></h4>
+        <p id="confirm-desc" class="text-xs text-slate-500 mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="lbl-confirm-cancel" onclick="closeModal('modal-confirm')" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition">വേണ്ട</button>
+        <button id="confirm-yes-btn" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition">ഡിലീറ്റ്</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FIREBASE & APP LOGIC ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'interior-partners-default';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let firebaseReady = false;
+
+    const I18N = {
+      ml: {
+        syncOffline: 'ഓഫ്‌ലൈൻ മോഡ്',
+        syncLive: 'ലൈവ് സിങ്ക് ✓',
+        syncing: 'കണക്ട് ചെയ്യുന്നു...',
+        sheetNotSet: 'ഷീറ്റ് സെറ്റ് അല്ല',
+        sheetSynced: 'ഷീറ്റ് സിങ്ക് ✓',
+        sheetSyncing: 'സിങ്ക്...',
+        sheetErr: 'സിങ്ക് പിഴവ്',
+        openSitesSum: 'ഓപ്പൺ സൈറ്റ് സമ്മറി',
+        allSitesSum: 'ഓവറോൾ സമ്മറി',
+        openSumNote: 'ക്ലോസ് ചെയ്ത സൈറ്റ്(കൾ) ഇതിൽ കൂട്ടിയിട്ടില്ല',
+        allSumNote: 'എല്ലാ സൈറ്റുകളും ഇതിൽ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്',
+        income: 'വരുമാനം',
+        expense: 'ചെലവ്',
+        profit: 'ലാഭം / ബാലൻസ്',
+        paid: 'ചെലവാക്കിയത്:',
+        recv: 'കിട്ടിയത്:',
+        trf: 'കൈമാറ്റം:',
+        share: 'ലാഭ വിഹിതം:',
+        finalHand: 'കയ്യിൽ വരേണ്ടത്:',
+        settled: 'കണക്കുകൾ സമമാണ്',
+        printOpenPdf: 'ഓപ്പൺ സൈറ്റ് റിപ്പോർട്ട് PDF',
+        printAllPdf: 'ഓവറോൾ റിപ്പോർട്ട് PDF',
+        sitesHeading: 'സൈറ്റുകൾ',
+        newSite: 'പുതിയ സൈറ്റ്',
+        addEntry: 'ഇടപാട് ചേർക്കുക',
+        filterAll: 'എല്ലാം',
+        filterOpen: 'നടക്കുന്നത്',
+        filterClosed: 'ക്ലോസ്ഡ്',
+        emptySitesTitle: 'സൈറ്റുകൾ ഒന്നും ഇല്ല',
+        emptySitesDesc: 'പുതിയ സൈറ്റ് തുടങ്ങാൻ താഴെയുള്ള ബട്ടൺ അമർത്തുക.',
+        emptySitesBtn: '+ സൈറ്റ് ചേർക്കുക',
+        closedBannerTitle: 'കണക്ക് ക്ലോസ് ചെയ്തു',
+        reopenShort: 'വീണ്ടും തുറക്കുക',
+        reopenFull: 'സൈറ്റ് വീണ്ടും ഓപ്പൺ ചെയ്യുക',
+        ddProfitTitle: 'ലാഭ വിഹിതം',
+        ddCatsTitle: 'വർക്ക് & കാറ്റഗറി',
+        txHeading: 'ഇടപാടുകൾ',
+        txEmptyTitle: 'ഇടപാടുകൾ ഒന്നും ഇല്ല',
+        txEmptyDesc: 'താഴെയുള്ള + ബട്ടൺ അമർത്തി ചേർക്കുക.',
+        setTitle: 'സെറ്റിംഗ്സ്',
+        setSub: 'കമ്പനി, പാർട്ണർ, ഭാഷ, ഗൂഗിൾ ഷീറ്റ് എന്നിവ സെറ്റ് ചെയ്യുക',
+        setCompany: 'കമ്പനിയുടെ പേര്',
+        setP1: 'പാർട്ണർ 1',
+        setP2: 'പാർട്ണർ 2',
+        setDevUser: 'ഈ ഫോണിൽ എൻട്രി ചേർക്കുന്നത് ആരാണ്?',
+        setDevHint: 'പണം കിട്ടാനുള്ള ആൾക്ക് മാത്രമേ ടിക്ക് ചെയ്ത് ക്ലോസ് ചെയ്യാൻ കഴിയൂ.',
+        setLang: 'ഭാഷ / Language',
+        setLangDesc: 'മലയാളം / English',
+        setGasTitle: 'Google Sheet & Apps Script',
+        setGasUrl: 'Apps Script Web App URL',
+        gasPush: 'Sync Now',
+        gasPull: 'Pull Sheet',
+        saveBtn: 'സേവ് ചെയ്യുക',
+        siteModalAdd: 'പുതിയ സൈറ്റ്',
+        siteModalEdit: 'സൈറ്റ് എഡിറ്റ് ചെയ്യുക',
+        siteSub: 'ഓരോ വർക്ക് ടൈപ്പിനും സെപ്പറേറ്റ് സബ് കാറ്റഗറികൾ സെറ്റ് ചെയ്യുക',
+        siteName: 'സൈറ്റിന്റെ പേര് *',
+        siteLoc: 'ക്ലയന്റ് / സ്ഥലം',
+        siteQuoteSec: 'പാർട്ടിക്ക് നൽകിയ കൊട്ടേഷൻ / എഗ്രീഡ് തുക',
+        siteQuoteType: 'കരാർ രീതി',
+        siteQuoteAmt: 'തുക (₹)',
+        siteAllowedSubs: 'ഓരോ വർക്കിനുമുള്ള സബ് കാറ്റഗറികൾ',
+        siteCatSubHint: 'മുകളിലെ വർക്ക് ടാബ് മാറ്റി അതിനാവശ്യമുള്ള സബ് കാറ്റഗറികൾ ടിക്ക് ചെയ്യുക',
+        siteAllowedCats: 'ഈ സൈറ്റിലെ വർക്ക് ടൈപ്പുകൾ',
+        siteAddWorkBtn: 'പുതിയ വർക്ക്',
+        siteAddSubBtn: 'പുതിയ സബ്',
+        siteCareOf: 'ആരുടെ കെയർ ഓഫ്? *',
+        bothOption: 'രണ്ടുപേരും (50% / 50%)',
+        shareTitle: 'പ്രോഫിറ്റ് ഷെയർ %',
+        shareTotal: 'ആകെ 100%',
+        txModalAdd: 'ഇടപാട് ചേർക്കുക',
+        txModalEdit: 'ഇടപാട് എഡിറ്റ് ചെയ്യുക',
+        typeExp: 'ചെലവ്',
+        typeInc: 'വരുമാനം',
+        typeTrf: 'കൈമാറ്റം',
+        paidBy: 'ആര് ചെലവാക്കി? *',
+        recvBy: 'ആർക്കാണ് കിട്ടിയത്? *',
+        trfFrom: 'കൊടുത്ത ആൾ *',
+        trfTo: 'വാങ്ങിയ ആൾ *',
+        amountLbl: 'തുക (₹) *',
+        dateLbl: 'തീയതി',
+        notePh: 'വിവരണം (ഉദാ: പ്ലൈവുഡ്, അഡ്വാൻസ്...)',
+        mainCatLbl: 'മെയിൻ കാറ്റഗറി (വർക്ക് ടൈപ്പ്) *',
+        workCatLbl: 'സബ് കാറ്റഗറി *',
+        addMore: 'ചേർക്കുക',
+        sqftArea: 'അളവ് (Sq.Ft) *',
+        sqftRate: 'റേറ്റ് / Sq.Ft (₹) *',
+        attachBtn: 'ബില്ല് ചേർക്കുക',
+        noFile: 'ഫയൽ ഇല്ല',
+        fileAttached: 'അറ്റാച്ച് ചെയ്തു ✓',
+        saveExp: 'ചെലവ് സേവ് ചെയ്യുക',
+        saveInc: 'വരുമാനം സേവ് ചെയ്യുക',
+        saveTrf: 'കൈമാറ്റം സേവ് ചെയ്യുക',
+        cancel: 'വേണ്ട',
+        del: 'ഡിലീറ്റ്',
+        quotePending: 'ബാക്കി കിട്ടാനുള്ളത്:',
+        closeSiteBtn: 'സൈറ്റ് ക്ലോസ് ചെയ്യുക',
+        forceCloseBtn: 'നേരിട്ട് ക്ലോസ് ചെയ്യുക',
+        allTxTypes: 'എല്ലാ തരവും',
+        allBillTypes: 'എല്ലാ സബ് കാറ്റഗറിയും',
+        allWorks: 'എല്ലാ വർക്ക് ടൈപ്പും',
+        bothPartners: 'രണ്ടുപേരും',
+        noExpYet: 'ചെലവുകൾ ഒന്നും ചേർത്തിട്ടില്ല.',
+        pickWorkCat: 'ആദ്യം വർക്ക് ടൈപ്പ് തിരഞ്ഞെടുക്കുക',
+        pickSubFirst: 'സബ് കാറ്റഗറി തിരഞ്ഞെടുക്കുക',
+        needToGive: 'നൽകണം',
+        onlyReceiverCanClose: 'ന് മാത്രമേ ക്ലോസ് ചെയ്യാൻ കഴിയൂ'
+      },
+      en: {
+        syncOffline: 'Offline Mode',
+        syncLive: 'Live Sync ✓',
+        syncing: 'Connecting...',
+        sheetNotSet: 'Sheet Not Set',
+        sheetSynced: 'Sheet Synced ✓',
+        sheetSyncing: 'Syncing...',
+        sheetErr: 'Sync Error',
+        openSitesSum: 'Open Sites Summary',
+        allSitesSum: 'Overall Summary',
+        openSumNote: 'Closed site(s) excluded here',
+        allSumNote: 'Includes all open & closed sites',
+        income: 'Income',
+        expense: 'Expense',
+        profit: 'Profit / Balance',
+        paid: 'Paid:',
+        recv: 'Received:',
+        trf: 'Transfer:',
+        share: 'Profit Share:',
+        finalHand: 'Net Balance:',
+        settled: 'All Settled',
+        printOpenPdf: 'Open Sites Report PDF',
+        printAllPdf: 'Overall Report PDF',
+        sitesHeading: 'Projects',
+        newSite: 'New Site',
+        addEntry: 'Add Entry',
+        filterAll: 'All',
+        filterOpen: 'Open',
+        filterClosed: 'Closed',
+        emptySitesTitle: 'No sites yet',
+        emptySitesDesc: 'Tap the button below to create your first site.',
+        emptySitesBtn: '+ Add Site',
+        closedBannerTitle: 'Account Settled & Closed',
+        reopenShort: 'Re-open',
+        reopenFull: 'Re-open Site',
+        ddProfitTitle: 'Profit & Share',
+        ddCatsTitle: 'Work & Category',
+        txHeading: 'Transactions',
+        txEmptyTitle: 'No transactions found',
+        txEmptyDesc: 'Tap the + button below to add an entry.',
+        setTitle: 'Settings',
+        setSub: 'Configure company, partners, language & Google Sheet',
+        setCompany: 'Company Name',
+        setP1: 'Partner 1',
+        setP2: 'Partner 2',
+        setDevUser: 'Who is using this phone?',
+        setDevHint: 'Only the receiver can tick to settle & close a site.',
+        setLang: 'Language',
+        setLangDesc: 'Malayalam / English',
+        setGasTitle: 'Google Sheet & Apps Script',
+        setGasUrl: 'Apps Script Web App URL',
+        gasPush: 'Sync Now',
+        gasPull: 'Pull Sheet',
+        saveBtn: 'Save',
+        siteModalAdd: 'New Site',
+        siteModalEdit: 'Edit Site',
+        siteSub: 'Set separate sub-categories for each work type',
+        siteName: 'Site Name *',
+        siteLoc: 'Client / Location',
+        siteQuoteSec: 'Party Quotation / Agreed Amount',
+        siteQuoteType: 'Contract Type',
+        siteQuoteAmt: 'Amount (₹)',
+        siteAllowedSubs: 'Sub-Categories per Work Type',
+        siteCatSubHint: 'Switch work tab above to pick sub-categories for it',
+        siteAllowedCats: 'Work Types for this Site',
+        siteAddWorkBtn: 'Add Work',
+        siteAddSubBtn: 'Add Sub',
+        siteCareOf: 'Care Of Partner *',
+        bothOption: 'Both (50% / 50%)',
+        shareTitle: 'Profit Share %',
+        shareTotal: 'Total 100%',
+        txModalAdd: 'Add Entry',
+        txModalEdit: 'Edit Entry',
+        typeExp: 'Expense',
+        typeInc: 'Income',
+        typeTrf: 'Transfer',
+        paidBy: 'Paid By *',
+        recvBy: 'Received By *',
+        trfFrom: 'From *',
+        trfTo: 'To *',
+        amountLbl: 'Amount (₹) *',
+        dateLbl: 'Date',
+        notePh: 'Note (e.g. Plywood, Advance...)',
+        mainCatLbl: 'Main Category (Work Type) *',
+        workCatLbl: 'Sub Category *',
+        addMore: 'Add',
+        sqftArea: 'Area (Sq.Ft) *',
+        sqftRate: 'Rate / Sq.Ft (₹) *',
+        attachBtn: 'Attach Bill',
+        noFile: 'No file',
+        fileAttached: 'Attached ✓',
+        saveExp: 'Save Expense',
+        saveInc: 'Save Income',
+        saveTrf: 'Save Transfer',
+        cancel: 'Cancel',
+        del: 'Delete',
+        quotePending: 'Balance Pending:',
+        closeSiteBtn: 'Close Site',
+        forceCloseBtn: 'Force Close',
+        allTxTypes: 'All Types',
+        allBillTypes: 'All Sub-Categories',
+        allWorks: 'All Work Types',
+        bothPartners: 'Both',
+        noExpYet: 'No expenses yet.',
+        pickWorkCat: 'Select a work type first',
+        pickSubFirst: 'Select a sub-category',
+        needToGive: 'to pay',
+        onlyReceiverCanClose: 'only can settle & close'
+      }
+    };
+
+    // Main Categories = Work Types (Works)
+    const DEFAULT_CATEGORIES = {
+      carpentry:   { ml: 'കാർപെന്റേഴ്സ്', en: 'Carpentry',     icon: '🪵', color: 'bg-amber-100 text-amber-800',  bar: 'bg-amber-500',   hasSub: true },
+      ceiling:     { ml: 'സീലിംഗ്',       en: 'False Ceiling', icon: '🏗️', color: 'bg-cyan-100 text-cyan-800',    bar: 'bg-cyan-500',    hasSub: true },
+      painting:    { ml: 'പെയിന്റിംഗ്',    en: 'Painting',      icon: '🎨', color: 'bg-pink-100 text-pink-800',    bar: 'bg-pink-500',    hasSub: true },
+      fabrication: { ml: 'ഫാബ്രിക്കേഷൻ',  en: 'Fabrication',   icon: '🔩', color: 'bg-slate-200 text-slate-800',  bar: 'bg-slate-600',   hasSub: true },
+      glass:       { ml: 'ഗ്ലാസ് വർക്ക്',   en: 'Glass Work',    icon: '🪟', color: 'bg-sky-100 text-sky-800',      bar: 'bg-sky-500',     hasSub: true },
+      curtain:     { ml: 'കർട്ടൻ വർക്ക്',   en: 'Curtain Work',  icon: '🛋️', color: 'bg-teal-100 text-teal-800',    bar: 'bg-teal-500',    hasSub: true },
+      plumbing:    { ml: 'പ്ലംബിംഗ്',      en: 'Plumbing',      icon: '🚰', color: 'bg-blue-100 text-blue-800',    bar: 'bg-blue-500',    hasSub: true },
+      electrical:  { ml: 'ഇലക്ട്രിക്കൽ',   en: 'Electrical',    icon: '⚡', color: 'bg-yellow-100 text-yellow-800',bar: 'bg-yellow-500',  hasSub: true },
+      tiling:      { ml: 'ടൈലിംഗ്',       en: 'Tiling',        icon: '🧱', color: 'bg-stone-200 text-stone-800',  bar: 'bg-stone-600',   hasSub: true }
+    };
+
+    // Sub Categories (Added 'wood' as requested!)
+    const DEFAULT_SUB_CATEGORIES = {
+      labour:          { ml: 'ലേബർ',              en: 'Labour',          icon: '👷', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+      material:        { ml: 'മെറ്റീരിയൽ',         en: 'Material',        icon: '🧱', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+      wood:            { ml: 'വുഡ്',               en: 'Wood',            icon: '🪵', badge: 'bg-orange-50 text-orange-800 border-orange-200' },
+      sqft:            { ml: 'സ്ക്വയർ ഫീറ്റ്',      en: 'Sq.Ft Rate',      icon: '📐', badge: 'bg-violet-50 text-violet-700 border-violet-200' },
+      labour_material: { ml: 'ലേബർ + മെറ്റീരിയൽ', en: 'Labour+Material', icon: '🛠️', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+      food:            { ml: 'ഫുഡ്',               en: 'Food',            icon: '🍽️', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
+      travel:          { ml: 'ട്രാവൽ',             en: 'Travel',          icon: '🚗', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
+      additional:      { ml: 'അഡീഷണൽ',           en: 'Additional',      icon: '➕', badge: 'bg-teal-50 text-teal-700 border-teal-200' },
+      quotation:       { ml: 'ടോട്ടൽ കൊട്ടേഷൻ',     en: 'Quotation',       icon: '📋', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      other:           { ml: 'മറ്റുള്ളവ',           en: 'Other',           icon: '📦', badge: 'bg-gray-50 text-gray-700 border-gray-200' }
+    };
+
+    // Smart default sub-categories per main category
+    const DEFAULT_CATEGORY_SUB_MAP = {
+      carpentry:   ['labour', 'material', 'wood', 'food', 'travel', 'other'],
+      ceiling:     ['sqft', 'material', 'labour', 'wood', 'other'],
+      painting:    ['labour', 'material', 'sqft', 'other'],
+      fabrication: ['labour', 'material', 'sqft', 'other'],
+      glass:       ['material', 'labour', 'sqft', 'other'],
+      curtain:     ['material', 'labour', 'other'],
+      plumbing:    ['labour', 'material', 'other'],
+      electrical:  ['labour', 'material', 'other'],
+      tiling:      ['labour', 'material', 'sqft', 'other']
+    };
+
+    const state = {
+      lang: 'ml',
+      settings: {
+        companyName: 'Interior Tracker',
+        partner1: 'Basil',
+        partner2: 'Hashim',
+        gasUrl: '',
+        lastSheetSync: ''
+      },
+      deviceUser: 'p1',
+      customCategories: {},
+      customSubCategories: {},
+      sites: [],
+      transactions: [],
+      currentSiteId: null,
+      siteFilter: 'all',
+      summaryMode: 'open',
+      overallOpen: false,
+      ddProfitOpen: false,
+      ddCatsOpen: false,
+      pendingAttachment: null,
+      modalAllowedCats: ['carpentry', 'ceiling', 'painting'],
+      modalCategorySubMap: {},
+      modalActiveSubTabCat: 'carpentry'
+    };
+
+    const getCategories = () => ({ ...DEFAULT_CATEGORIES, ...state.customCategories });
+    const getSubCategories = () => ({ ...DEFAULT_SUB_CATEGORIES, ...state.customSubCategories });
+
+    function getDefaultSubsForCat(catKey) {
+      if (DEFAULT_CATEGORY_SUB_MAP[catKey]) return [...DEFAULT_CATEGORY_SUB_MAP[catKey]];
+      return ['labour', 'material', 'other'];
+    }
+
+    function getSiteSubsForCategory(site, catKey) {
+      const SUBS = getSubCategories();
+      if (site && site.categorySubMap && Array.isArray(site.categorySubMap[catKey])) {
+        return site.categorySubMap[catKey].filter(k => SUBS[k]);
+      }
+      if (site && Array.isArray(site.allowedSubs) && site.allowedSubs.length) {
+        return site.allowedSubs.filter(k => SUBS[k]);
+      }
+      return getDefaultSubsForCat(catKey).filter(k => SUBS[k]);
+    }
+
+    const t = (k) => (I18N[state.lang] && I18N[state.lang][k]) || I18N.ml[k] || k;
+    const getEnglishName = (name, fallback) => {
+      const raw = String(name || '').trim();
+      if (!raw) return fallback;
+      const enOnly = raw.replace(/[\u0D00-\u0D7F]+/g, ' ').replace(/[()\/|,]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return enOnly || raw;
+    };
+    const pName = (key) => key === 'p2' ? getEnglishName(state.settings.partner2, 'Partner 2') : getEnglishName(state.settings.partner1, 'Partner 1');
+    const catLabel = (k) => { const c = getCategories()[k]; return c ? (state.lang === 'en' ? c.en : c.ml) : k; };
+    const subLabel = (k) => { const s = getSubCategories()[k]; return s ? (state.lang === 'en' ? s.en : s.ml) : k; };
+
+    function normalizeSiteName(name) {
+      return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function getSiteLastActivity(site) {
+      let maxTime = Math.max(site.updatedAt || 0, site.createdAt || 0, site.closedAt || 0);
+      for (const tx of state.transactions) {
+        if (tx.siteId === site.id) {
+          const txTime = Math.max(tx.updatedAt || 0, tx.createdAt || 0);
+          if (txTime > maxTime) maxTime = txTime;
+        }
+      }
+      return maxTime;
+    }
+
+    function sortSitesByRecentActivity() {
+      state.sites.sort((a, b) => getSiteLastActivity(b) - getSiteLastActivity(a));
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem('tv_interior_lang', state.lang);
+        localStorage.setItem('tv_interior_settings', JSON.stringify(state.settings));
+        localStorage.setItem('tv_interior_sites', JSON.stringify(state.sites));
+        localStorage.setItem('tv_interior_tx', JSON.stringify(state.transactions));
+        localStorage.setItem('tv_interior_device_user', state.deviceUser);
+        localStorage.setItem('tv_interior_custom_cats', JSON.stringify(state.customCategories));
+        localStorage.setItem('tv_interior_custom_subs', JSON.stringify(state.customSubCategories));
+      } catch (e) {}
+    }
+
+    function loadLocal() {
+      try {
+        const lg = localStorage.getItem('tv_interior_lang');
+        const s = localStorage.getItem('tv_interior_settings');
+        const si = localStorage.getItem('tv_interior_sites');
+        const tx = localStorage.getItem('tv_interior_tx');
+        const du = localStorage.getItem('tv_interior_device_user');
+        const cc = localStorage.getItem('tv_interior_custom_cats');
+        const cs = localStorage.getItem('tv_interior_custom_subs');
+        if (lg === 'ml' || lg === 'en') state.lang = lg;
+        if (s) state.settings = { ...state.settings, ...JSON.parse(s) };
+        if (si) state.sites = JSON.parse(si);
+        if (tx) state.transactions = JSON.parse(tx);
+        if (du === 'p1' || du === 'p2') state.deviceUser = du;
+        if (cc) state.customCategories = JSON.parse(cc);
+        if (cs) state.customSubCategories = JSON.parse(cs);
+      } catch (e) {}
+    }
+
+    function fmt(num) {
+      const n = Number(num) || 0;
+      return (n < 0 ? '-₹' : '₹') + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    }
+
+    function fmtBytes(bytes) {
+      if (!bytes) return '';
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      lucide.createIcons();
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function setSyncStatus(ok, text) {
+      document.getElementById('sync-dot').className = `w-1.5 h-1.5 rounded-full inline-block ${ok ? 'bg-emerald-500' : 'bg-amber-400'}`;
+      document.getElementById('sync-text').textContent = text;
+    }
+
+    function setSheetSyncIndicator(status, label) {
+      const btn = document.getElementById('btn-sheet-sync');
+      const dot = document.getElementById('sheet-sync-dot');
+      const icon = document.getElementById('sheet-sync-icon');
+      if (!btn || !dot) return;
+      if (label) btn.title = label;
+      if (status === 'ok') {
+        btn.className = 'p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 flex items-center justify-center relative active:scale-95 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white absolute -top-0.5 -right-0.5';
+        icon && icon.classList.remove('animate-spin');
+      } else if (status === 'syncing') {
+        btn.className = 'p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 flex items-center justify-center relative active:scale-95 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 ring-2 ring-white absolute -top-0.5 -right-0.5 animate-pulse';
+        icon && icon.classList.add('animate-spin');
+      } else if (status === 'error') {
+        btn.className = 'p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 flex items-center justify-center relative active:scale-95 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white absolute -top-0.5 -right-0.5';
+        icon && icon.classList.remove('animate-spin');
+      } else {
+        btn.className = 'p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center relative active:scale-95 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 ring-2 ring-white absolute -top-0.5 -right-0.5';
+        icon && icon.classList.remove('animate-spin');
+      }
+    }
+
+    // ==================== GOOGLE SHEET SYNC ====================
+    window.toggleGasGuide = () => document.getElementById('gas-code-box').classList.toggle('hidden');
+    window.copyGasCode = () => {
+      const code = document.getElementById('gas-code-pre').textContent;
+      navigator.clipboard && navigator.clipboard.writeText(code);
+      showToast('Apps Script copied ✓');
+    };
+
+    window.syncToGoogleSheet = async function() {
+      const url = (document.getElementById('set-gas-url')?.value || state.settings.gasUrl || '').trim();
+      if (!url) {
+        setSheetSyncIndicator('none', t('sheetNotSet'));
+        openSettingsModal();
+        showToast('Apps Script URL ചേർക്കുക');
+        return;
+      }
+      state.settings.gasUrl = url;
+      saveLocal();
+      setSheetSyncIndicator('syncing', t('sheetSyncing'));
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            settings: state.settings,
+            sites: state.sites,
+            transactions: state.transactions,
+            customCategories: state.customCategories,
+            customSubCategories: state.customSubCategories
+          })
+        });
+        state.settings.lastSheetSync = new Date().toISOString();
+        saveLocal();
+        setSheetSyncIndicator('ok', t('sheetSynced'));
+        showToast(t('sheetSynced'));
+      } catch (err) {
+        setSheetSyncIndicator('error', t('sheetErr'));
+        showToast(t('sheetErr'));
+      }
+    };
+
+    window.pullFromGoogleSheet = async function() {
+      const url = (document.getElementById('set-gas-url')?.value || state.settings.gasUrl || '').trim();
+      if (!url) { showToast('Apps Script URL ചേർക്കുക'); return; }
+      state.settings.gasUrl = url;
+      saveLocal();
+      setSheetSyncIndicator('syncing', t('sheetSyncing'));
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.ok) {
+          if (data.settings) state.settings = { ...state.settings, ...data.settings, gasUrl: url };
+          if (Array.isArray(data.sites) && data.sites.length) state.sites = data.sites;
+          if (Array.isArray(data.transactions) && data.transactions.length) state.transactions = data.transactions;
+          saveLocal();
+          renderAll();
+          setSheetSyncIndicator('ok', t('sheetSynced'));
+          showToast('Sheet Loaded ✓');
+        } else {
+          setSheetSyncIndicator('error', t('sheetErr'));
+        }
+      } catch (err) {
+        setSheetSyncIndicator('error', t('sheetErr'));
+        showToast(t('sheetErr'));
+      }
+    };
+
+    // ==================== LANGUAGE SWITCHER ====================
+    window.toggleLanguage = function() {
+      state.lang = state.lang === 'ml' ? 'en' : 'ml';
+      document.documentElement.lang = state.lang;
+      saveLocal();
+      applyLanguageTexts();
+      renderAll();
+    };
+
+    function applyLanguageTexts() {
+      const lp = document.getElementById('lang-pill');
+      if (lp) lp.textContent = state.lang === 'ml' ? 'EN' : 'ML';
+
+      const map = {
+        'lbl-sum-open': 'openSitesSum',
+        'lbl-sum-all': 'allSitesSum',
+        'lbl-ov-income': 'income',
+        'lbl-ov-expense': 'expense',
+        'lbl-ov-profit': 'profit',
+        'lbl-sites-heading': 'sitesHeading',
+        'lbl-btn-new-site': 'newSite',
+        'lbl-sf-all': 'filterAll',
+        'lbl-sf-open': 'filterOpen',
+        'lbl-sf-closed': 'filterClosed',
+        'lbl-empty-sites-title': 'emptySitesTitle',
+        'lbl-empty-sites-desc': 'emptySitesDesc',
+        'lbl-empty-sites-btn': 'emptySitesBtn',
+        'lbl-closed-banner-title': 'closedBannerTitle',
+        'lbl-reopen-short': 'reopenShort',
+        'lbl-sd-income': 'income',
+        'lbl-sd-expense': 'expense',
+        'lbl-sd-balance': 'profit',
+        'lbl-dd-profit-title': 'ddProfitTitle',
+        'lbl-dd-cats-title': 'ddCatsTitle',
+        'lbl-tx-heading': 'txHeading',
+        'lbl-tx-empty-title': 'txEmptyTitle',
+        'lbl-tx-empty-desc': 'txEmptyDesc',
+        'lbl-set-title': 'setTitle',
+        'lbl-set-sub': 'setSub',
+        'lbl-set-company': 'setCompany',
+        'lbl-set-p1': 'setP1',
+        'lbl-set-p2': 'setP2',
+        'lbl-set-dev-user': 'setDevUser',
+        'lbl-set-dev-hint': 'setDevHint',
+        'lbl-set-lang': 'setLang',
+        'lbl-set-lang-desc': 'setLangDesc',
+        'lbl-set-gas-title': 'setGasTitle',
+        'lbl-set-gas-url': 'setGasUrl',
+        'lbl-gas-push': 'gasPush',
+        'lbl-gas-pull': 'gasPull',
+        'lbl-set-save': 'saveBtn',
+        'lbl-site-sub': 'siteSub',
+        'lbl-site-name': 'siteName',
+        'lbl-site-loc': 'siteLoc',
+        'lbl-site-quote-section': 'siteQuoteSec',
+        'lbl-site-quote-type': 'siteQuoteType',
+        'lbl-site-quote-amt': 'siteQuoteAmt',
+        'lbl-site-allowed-subs': 'siteAllowedSubs',
+        'lbl-site-cat-sub-hint': 'siteCatSubHint',
+        'lbl-site-allowed-cats': 'siteAllowedCats',
+        'lbl-site-add-work-btn': 'siteAddWorkBtn',
+        'lbl-site-add-sub-btn': 'siteAddSubBtn',
+        'lbl-site-careof': 'siteCareOf',
+        'opt-co-both': 'bothOption',
+        'lbl-site-share-title': 'shareTitle',
+        'lbl-site-share-total': 'shareTotal',
+        'lbl-site-save': 'saveBtn',
+        'btn-type-expense': 'typeExp',
+        'btn-type-income': 'typeInc',
+        'btn-type-transfer': 'typeTrf',
+        'lbl-trf-from': 'trfFrom',
+        'lbl-trf-to': 'trfTo',
+        'lbl-tx-amount': 'amountLbl',
+        'lbl-tx-date': 'dateLbl',
+        'lbl-tx-main-cat': 'mainCatLbl',
+        'lbl-tx-work-cat': 'workCatLbl',
+        'lbl-add-more-sub': 'addMore',
+        'lbl-add-more-cat': 'addMore',
+        'lbl-sqft-area': 'sqftArea',
+        'lbl-sqft-rate': 'sqftRate',
+        'lbl-tx-attach-btn': 'attachBtn',
+        'lbl-confirm-cancel': 'cancel'
+      };
+      Object.entries(map).forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = t(key);
+      });
+
+      document.querySelectorAll('.lbl-paid').forEach(el => el.textContent = t('paid'));
+      document.querySelectorAll('.lbl-recv').forEach(el => el.textContent = t('recv'));
+      document.querySelectorAll('.lbl-trf').forEach(el => el.textContent = t('trf'));
+      document.querySelectorAll('.lbl-share').forEach(el => el.textContent = t('share'));
+      document.querySelectorAll('.lbl-final').forEach(el => el.textContent = t('finalHand'));
+
+      const noteEl = document.getElementById('tx-note');
+      if (noteEl) noteEl.placeholder = t('notePh');
+
+      const SUBS = getSubCategories();
+      const CATS = getCategories();
+
+      const qtEl = document.getElementById('site-quote-type');
+      if (qtEl) {
+        const prev = qtEl.value || 'quotation';
+        qtEl.innerHTML = Object.keys(SUBS).map(k => `<option value="${k}">${subLabel(k)}</option>`).join('');
+        qtEl.value = prev;
+      }
+
+      const ft = document.getElementById('filter-type');
+      if (ft) {
+        const prev = ft.value || 'all';
+        ft.innerHTML = `
+          <option value="all">${t('allTxTypes')}</option>
+          <option value="expense">${t('typeExp')}</option>
+          <option value="income">${t('typeInc')}</option>
+          <option value="transfer">${t('typeTrf')}</option>
+        `;
+        ft.value = prev;
+      }
+      const fs = document.getElementById('filter-subtype');
+      if (fs) {
+        const prev = fs.value || 'all';
+        fs.innerHTML = `<option value="all">${t('allBillTypes')}</option>` +
+          Object.keys(SUBS).map(k => `<option value="${k}">${subLabel(k)}</option>`).join('');
+        fs.value = prev;
+      }
+      const fc = document.getElementById('filter-category');
+      if (fc) {
+        const prev = fc.value || 'all';
+        fc.innerHTML = `<option value="all">${t('allWorks')}</option>` +
+          Object.keys(CATS).map(k => `<option value="${k}">${CATS[k].icon} ${catLabel(k)}</option>`).join('');
+        fc.value = prev;
+      }
+      const fp = document.getElementById('filter-partner');
+      if (fp) {
+        const prev = fp.value || 'all';
+        fp.innerHTML = `
+          <option value="all">${t('bothPartners')}</option>
+          <option value="p1">${escapeHtml(pName('p1'))}</option>
+          <option value="p2">${escapeHtml(pName('p2'))}</option>
+        `;
+        fp.value = prev;
+      }
+
+      renderSiteAllowedGrids();
+      setSyncStatus(firebaseReady, firebaseReady ? t('syncLive') : t('syncOffline'));
+      if (state.settings.gasUrl) {
+        setSheetSyncIndicator(state.settings.lastSheetSync ? 'ok' : 'none', state.settings.lastSheetSync ? t('sheetSynced') : 'Sheet');
+      } else {
+        setSheetSyncIndicator('none', t('sheetNotSet'));
+      }
+    }
+
+    window.setSiteFilter = function(f) { state.siteFilter = f; renderAll(); };
+    window.setSummaryMode = function(mode) { state.summaryMode = mode; renderDashboard(); lucide.createIcons(); };
+
+    async function initFirebase() {
+      loadLocal();
+      applyLanguageTexts();
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          setSyncStatus(false, t('syncOffline'));
+          renderAll();
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        if (!currentUser) return;
+        firebaseReady = true;
+        setSyncStatus(true, t('syncLive'));
+        subscribeToData();
+      } catch (err) {
+        setSyncStatus(false, t('syncOffline'));
+        renderAll();
+      }
+    }
+
+    function subscribeToData() {
+      if (!currentUser || !db) return;
+      onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'company'), (snap) => {
+        if (snap.exists()) state.settings = { ...state.settings, ...snap.data() };
+        renderAll();
+      });
+      onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'sites'), (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        state.sites = list;
+        sortSitesByRecentActivity();
+        if (state.currentSiteId && !state.sites.some(s => s.id === state.currentSiteId)) state.currentSiteId = null;
+        renderAll();
+      });
+      onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'transactions'), (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        list.sort((a, b) => {
+          const da = a.date || '', db2 = b.date || '';
+          if (da !== db2) return db2.localeCompare(da);
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        state.transactions = list;
+        sortSitesByRecentActivity();
+        renderAll();
+      });
+    }
+
+    // ==================== CALCULATIONS ====================
+    function calcSiteStats(site) {
+      const CATS = getCategories();
+      const SUBS = getSubCategories();
+      const txs = state.transactions.filter(tx => tx.siteId === site.id);
+      let income = 0, expense = 0;
+      let p1Paid = 0, p2Paid = 0, p1Recv = 0, p2Recv = 0;
+      let p1TrfOut = 0, p1TrfIn = 0, p2TrfOut = 0, p2TrfIn = 0;
+      const catTotals = {};
+      const catSubTotals = {};
+      Object.keys(CATS).forEach(k => {
+        catTotals[k] = 0;
+        catSubTotals[k] = {};
+        Object.keys(SUBS).forEach(sk => catSubTotals[k][sk] = 0);
+      });
+      for (const tx of txs) {
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'income') {
+          income += amt;
+          if (tx.partner === 'p1') p1Recv += amt; else p2Recv += amt;
+        } else if (tx.type === 'transfer') {
+          const fromP = tx.fromPartner || tx.partner || 'p1';
+          const toP = tx.toPartner || (fromP === 'p1' ? 'p2' : 'p1');
+          if (fromP === 'p1' && toP === 'p2') { p1TrfOut += amt; p2TrfIn += amt; }
+          else if (fromP === 'p2' && toP === 'p1') { p2TrfOut += amt; p1TrfIn += amt; }
+        } else {
+          expense += amt;
+          if (tx.partner === 'p1') p1Paid += amt; else p2Paid += amt;
+          const c = tx.category && catTotals[tx.category] !== undefined ? tx.category : 'carpentry';
+          if (catTotals[c] === undefined) catTotals[c] = 0;
+          catTotals[c] += amt;
+          if (!catSubTotals[c]) catSubTotals[c] = {};
+          const sc = tx.subCategory || 'other';
+          if (catSubTotals[c][sc] === undefined) catSubTotals[c][sc] = 0;
+          catSubTotals[c][sc] += amt;
+        }
+      }
+      const profit = income - expense;
+      const p1Pct = site.p1Share !== undefined ? Number(site.p1Share) : (site.careOf === 'p2' ? 35 : site.careOf === 'both' ? 50 : 65);
+      const p2Pct = site.p2Share !== undefined ? Number(site.p2Share) : (100 - p1Pct);
+      const p1Share = profit * (p1Pct / 100);
+      const p2Share = profit * (p2Pct / 100);
+      const p1TrfNet = p1TrfOut - p1TrfIn;
+      const p2TrfNet = p2TrfOut - p2TrfIn;
+      return {
+        income, expense, profit,
+        p1Paid, p2Paid, p1Recv, p2Recv, p1TrfNet, p2TrfNet,
+        p1Pct, p2Pct, p1Share, p2Share,
+        p1Final: p1Share + p1Paid - p1Recv + p1TrfNet,
+        p2Final: p2Share + p2Paid - p2Recv + p2TrfNet,
+        catTotals, catSubTotals, count: txs.length, txs
+      };
+    }
+
+    function getSettlementInfo(p1Final) {
+      const p1Name = pName('p1');
+      const p2Name = pName('p2');
+      const diff = Math.round(p1Final);
+      if (Math.abs(diff) < 1) return { settled: true, payer: null, receiver: null, amount: 0, text: t('settled') };
+      if (diff > 0) return { settled: false, payer: 'p2', receiver: 'p1', amount: diff, text: `${p2Name} → ${p1Name}: ${fmt(diff)} ${t('needToGive')}` };
+      return { settled: false, payer: 'p1', receiver: 'p2', amount: Math.abs(diff), text: `${p1Name} → ${p2Name}: ${fmt(Math.abs(diff))} ${t('needToGive')}` };
+    }
+
+    // ==================== SITE DROPDOWNS ====================
+    window.toggleSiteDropdown = function(which) {
+      if (which === 'profit') {
+        state.ddProfitOpen = !state.ddProfitOpen;
+        if (state.ddProfitOpen) state.ddCatsOpen = false;
+      } else {
+        state.ddCatsOpen = !state.ddCatsOpen;
+        if (state.ddCatsOpen) state.ddProfitOpen = false;
+      }
+      document.getElementById('dd-profit-body').classList.toggle('hidden', !state.ddProfitOpen);
+      document.getElementById('dd-profit-chevron').classList.toggle('rotate-180', state.ddProfitOpen);
+      document.getElementById('dd-cats-body').classList.toggle('hidden', !state.ddCatsOpen);
+      document.getElementById('dd-cats-chevron').classList.toggle('rotate-180', state.ddCatsOpen);
+    };
+
+    // ==================== RENDERING ====================
+    function renderAll() {
+      applyLanguageTexts();
+      const p1 = pName('p1');
+      const p2 = pName('p2');
+      document.getElementById('active-user-pill').textContent = (state.deviceUser === 'p1' ? p1 : p2).split(' ')[0];
+      document.getElementById('opt-co-p1').textContent = p1;
+      document.getElementById('opt-co-p2').textContent = p2;
+      document.getElementById('opt-dev-p1').textContent = p1;
+      document.getElementById('opt-dev-p2').textContent = p2;
+      document.getElementById('lbl-share-p1').textContent = `${p1} (%)`;
+      document.getElementById('lbl-share-p2').textContent = `${p2} (%)`;
+      document.getElementById('btn-partner-p1').textContent = p1;
+      document.getElementById('btn-partner-p2').textContent = p2;
+      document.getElementById('opt-trf-from-p1').textContent = p1;
+      document.getElementById('opt-trf-from-p2').textContent = p2;
+      document.getElementById('opt-trf-to-p1').textContent = p1;
+      document.getElementById('opt-trf-to-p2').textContent = p2;
+
+      if (state.currentSiteId) {
+        const site = state.sites.find(s => s.id === state.currentSiteId);
+        if (site) {
+          document.getElementById('view-dashboard').classList.add('hidden');
+          document.getElementById('view-site').classList.remove('hidden');
+          document.getElementById('btn-back').classList.remove('hidden');
+          document.getElementById('header-logo').classList.add('hidden');
+          document.getElementById('header-title').textContent = site.name;
+          document.getElementById('fab-label').textContent = t('addEntry');
+          renderSiteDetail(site);
+          lucide.createIcons();
+          return;
+        }
+      }
+      document.getElementById('view-site').classList.add('hidden');
+      document.getElementById('view-dashboard').classList.remove('hidden');
+      document.getElementById('btn-back').classList.add('hidden');
+      document.getElementById('header-logo').classList.remove('hidden');
+      document.getElementById('header-title').textContent = state.settings.companyName || 'Interior Tracker';
+      document.getElementById('fab-label').textContent = t('newSite');
+      renderDashboard();
+      lucide.createIcons();
+    }
+
+    function renderDashboard() {
+      sortSitesByRecentActivity();
+      const sitesList = document.getElementById('sites-list');
+      const emptyEl = document.getElementById('sites-empty');
+      const p1Name = pName('p1');
+      const p2Name = pName('p2');
+
+      const openSites = state.sites.filter(s => !s.isClosed);
+      const closedSites = state.sites.filter(s => !!s.isClosed);
+      document.getElementById('sites-count').textContent = state.sites.length;
+      document.getElementById('sf-cnt-all').textContent = state.sites.length;
+      document.getElementById('sf-cnt-open').textContent = openSites.length;
+      document.getElementById('sf-cnt-closed').textContent = closedSites.length;
+
+      const isAllMode = state.summaryMode === 'all';
+      document.getElementById('sum-mode-all').className = isAllMode
+        ? 'py-1.5 px-2 rounded-xl text-[11px] font-bold bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1 transition'
+        : 'py-1.5 px-2 rounded-xl text-[11px] font-semibold text-slate-600 flex items-center justify-center gap-1 transition';
+      document.getElementById('sum-mode-open').className = !isAllMode
+        ? 'py-1.5 px-2 rounded-xl text-[11px] font-bold bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1 transition'
+        : 'py-1.5 px-2 rounded-xl text-[11px] font-semibold text-slate-600 flex items-center justify-center gap-1 transition';
+      document.getElementById('ov-title-text').textContent = isAllMode ? `${t('allSitesSum')} (${state.sites.length})` : `${t('openSitesSum')} (${openSites.length})`;
+      document.getElementById('ov-print-label').textContent = isAllMode ? t('printAllPdf') : t('printOpenPdf');
+
+      ['all', 'open', 'closed'].forEach(key => {
+        document.getElementById(`sf-btn-${key}`).className = state.siteFilter === key
+          ? 'py-1.5 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm transition'
+          : 'py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition';
+      });
+
+      const closedNote = document.getElementById('ov-closed-note');
+      if (isAllMode) {
+        closedNote.classList.remove('hidden');
+        document.getElementById('ov-closed-note-text').textContent = t('allSumNote');
+      } else if (closedSites.length > 0) {
+        closedNote.classList.remove('hidden');
+        document.getElementById('ov-closed-note-text').textContent = `${closedSites.length} - ${t('openSumNote')}`;
+      } else {
+        closedNote.classList.add('hidden');
+      }
+
+      const targetSites = isAllMode ? state.sites : openSites;
+      let ovIncome = 0, ovExpense = 0, ovProfit = 0;
+      let ovP1Paid = 0, ovP2Paid = 0, ovP1Recv = 0, ovP2Recv = 0, ovP1TrfNet = 0, ovP2TrfNet = 0, ovP1Share = 0, ovP2Share = 0, ovP1Final = 0;
+      for (const site of targetSites) {
+        const st = calcSiteStats(site);
+        ovIncome += st.income; ovExpense += st.expense; ovProfit += st.profit;
+        ovP1Paid += st.p1Paid; ovP2Paid += st.p2Paid; ovP1Recv += st.p1Recv; ovP2Recv += st.p2Recv;
+        ovP1TrfNet += st.p1TrfNet; ovP2TrfNet += st.p2TrfNet;
+        ovP1Share += st.p1Share; ovP2Share += st.p2Share; ovP1Final += st.p1Final;
+      }
+
+      const filteredSites = state.siteFilter === 'open' ? openSites : state.siteFilter === 'closed' ? closedSites : state.sites;
+      if (filteredSites.length === 0) {
+        sitesList.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+      } else {
+        emptyEl.classList.add('hidden');
+        sitesList.innerHTML = filteredSites.map(site => {
+          const st = calcSiteStats(site);
+          const coLabel = site.careOf === 'p1' ? `C/O ${p1Name}` : site.careOf === 'p2' ? `C/O ${p2Name}` : `C/O ${t('bothPartners')}`;
+          const profitColor = st.profit >= 0 ? 'text-indigo-700' : 'text-rose-600';
+          const isClosed = !!site.isClosed;
+          const qAmt = Number(site.quoteAmount) || 0;
+          return `
+            <div onclick="openSite('${site.id}')" class="bg-white rounded-2xl shadow-sm border ${isClosed ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200/70'} p-3.5 active:scale-[0.99] transition cursor-pointer hover:border-indigo-200">
+              <div class="flex items-start justify-between gap-2 mb-2.5">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(site.name)}</h3>
+                    ${isClosed ? `<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">✓ ${t('filterClosed')}</span>` : ''}
+                  </div>
+                  ${site.location ? `<p class="text-[11px] text-slate-500 truncate">${escapeHtml(site.location)}</p>` : ''}
+                  ${qAmt > 0 ? `<p class="text-[10px] font-semibold text-indigo-700 mt-0.5">${subLabel(site.quoteType || 'quotation')}: ${fmt(qAmt)}</p>` : ''}
+                </div>
+                <span class="shrink-0 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">${escapeHtml(coLabel)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-center bg-slate-50 rounded-xl p-2 border border-slate-100">
+                <div><p class="text-[9px] text-slate-500 font-medium">${t('income')}</p><p class="text-xs font-bold text-emerald-600">${fmt(st.income)}</p></div>
+                <div class="border-x border-slate-200/70"><p class="text-[9px] text-slate-500 font-medium">${t('expense')}</p><p class="text-xs font-bold text-rose-600">${fmt(st.expense)}</p></div>
+                <div><p class="text-[9px] text-slate-500 font-medium">${t('profit')}</p><p class="text-xs font-bold ${profitColor}">${fmt(st.profit)}</p></div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      document.getElementById('overall-mini-net').textContent = `Net: ${fmt(ovProfit)} • ${t('expense')}: ${fmt(ovExpense)}`;
+      document.getElementById('ov-income').textContent = fmt(ovIncome);
+      document.getElementById('ov-expense').textContent = fmt(ovExpense);
+      document.getElementById('ov-profit').textContent = fmt(ovProfit);
+      document.getElementById('ov-p1-name').textContent = p1Name;
+      document.getElementById('ov-p2-name').textContent = p2Name;
+      document.getElementById('ov-p1-paid').textContent = fmt(ovP1Paid);
+      document.getElementById('ov-p2-paid').textContent = fmt(ovP2Paid);
+      document.getElementById('ov-p1-recv').textContent = fmt(ovP1Recv);
+      document.getElementById('ov-p2-recv').textContent = fmt(ovP2Recv);
+      document.getElementById('ov-p1-trf').textContent = fmt(ovP1TrfNet);
+      document.getElementById('ov-p2-trf').textContent = fmt(ovP2TrfNet);
+      document.getElementById('ov-p1-share').textContent = fmt(ovP1Share);
+      document.getElementById('ov-p2-share').textContent = fmt(ovP2Share);
+      document.getElementById('ov-settlement-text').textContent = getSettlementInfo(ovP1Final).text;
+    }
+
+    function renderSiteDetail(site) {
+      const CATS = getCategories();
+      const SUBS = getSubCategories();
+      const st = calcSiteStats(site);
+      const p1Name = pName('p1');
+      const p2Name = pName('p2');
+      const isClosed = !!site.isClosed;
+
+      document.getElementById('sd-closed-banner').classList.toggle('hidden', !isClosed);
+      if (isClosed) {
+        const dt = site.closedAt ? new Date(site.closedAt).toLocaleDateString('en-IN') : '';
+        document.getElementById('sd-closed-meta').textContent = `${site.closedByName || ''}${dt ? ' • ' + dt : ''}`;
+      }
+
+      document.getElementById('site-careof-text').textContent = site.careOf === 'p1' ? `C/O ${p1Name}` : site.careOf === 'p2' ? `C/O ${p2Name}` : `C/O ${t('bothPartners')}`;
+      document.getElementById('site-client-location').textContent = site.location || '';
+
+      const qAmt = Number(site.quoteAmount) || 0;
+      const qBadge = document.getElementById('site-quote-badge');
+      const qProg = document.getElementById('sd-quote-progress');
+      if (qAmt > 0) {
+        qBadge.classList.remove('hidden');
+        document.getElementById('site-quote-text').textContent = `${subLabel(site.quoteType || 'quotation')}: ${fmt(qAmt)}`;
+        qProg.classList.remove('hidden');
+        const pending = qAmt - st.income;
+        document.getElementById('sd-quote-label').textContent = `${subLabel(site.quoteType || 'quotation')}: ${fmt(qAmt)}`;
+        document.getElementById('sd-quote-pending').textContent = `${t('quotePending')} ${fmt(Math.max(0, pending))}`;
+      } else {
+        qBadge.classList.add('hidden');
+        qProg.classList.add('hidden');
+      }
+
+      document.getElementById('sd-income').textContent = fmt(st.income);
+      document.getElementById('sd-expense').textContent = fmt(st.expense);
+      document.getElementById('sd-balance').textContent = fmt(st.profit);
+
+      document.getElementById('sd-p1-name').textContent = p1Name;
+      document.getElementById('sd-p2-name').textContent = p2Name;
+      document.getElementById('sd-p1-pct').textContent = `${st.p1Pct}%`;
+      document.getElementById('sd-p2-pct').textContent = `${st.p2Pct}%`;
+      document.getElementById('sd-p1-share').textContent = fmt(st.p1Share);
+      document.getElementById('sd-p2-share').textContent = fmt(st.p2Share);
+      document.getElementById('sd-p1-paid').textContent = fmt(st.p1Paid);
+      document.getElementById('sd-p2-paid').textContent = fmt(st.p2Paid);
+      document.getElementById('sd-p1-recv').textContent = fmt(st.p1Recv);
+      document.getElementById('sd-p2-recv').textContent = fmt(st.p2Recv);
+      document.getElementById('sd-p1-trf').textContent = fmt(st.p1TrfNet);
+      document.getElementById('sd-p2-trf').textContent = fmt(st.p2TrfNet);
+      document.getElementById('sd-p1-final').textContent = fmt(st.p1Final);
+      document.getElementById('sd-p2-final').textContent = fmt(st.p2Final);
+
+      const info = getSettlementInfo(st.p1Final);
+      document.getElementById('dd-profit-mini').textContent = isClosed ? `✓ ${t('filterClosed')}` : info.text;
+      document.getElementById('sd-settlement-text').textContent = isClosed ? `✓ ${t('closedBannerTitle')}` : info.text;
+
+      const actionsEl = document.getElementById('sd-settlement-actions');
+      if (isClosed) {
+        actionsEl.innerHTML = `<button onclick="reopenCurrentSite()" class="w-full py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-bold">${t('reopenFull')}</button>`;
+      } else if (info.settled) {
+        actionsEl.innerHTML = `<button onclick="confirmManualCloseSite('${site.id}')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">${t('closeSiteBtn')}</button>`;
+      } else if (state.deviceUser === info.receiver) {
+        actionsEl.innerHTML = `<button onclick="confirmReceiveAndCloseSite('${site.id}', '${info.payer}', '${info.receiver}', ${info.amount})" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">✓ ${fmt(info.amount)} (${t('closeSiteBtn')})</button>`;
+      } else {
+        const rn = info.receiver === 'p1' ? p1Name : p2Name;
+        actionsEl.innerHTML = `
+          <div class="bg-white border border-indigo-200 rounded-xl p-2 text-[11px] text-slate-700">${escapeHtml(rn)} ${t('onlyReceiverCanClose')}</div>
+          <button onclick="confirmManualCloseSite('${site.id}')" class="w-full py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-[11px] font-bold">${t('forceCloseBtn')}</button>`;
+      }
+
+      const catWrap = document.getElementById('dd-cats-body');
+      const activeCats = Object.keys(CATS).filter(k => (st.catTotals[k] || 0) > 0);
+      document.getElementById('dd-cats-mini').textContent = `${activeCats.length} • ${fmt(st.expense)}`;
+      if (activeCats.length === 0) {
+        catWrap.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">${t('noExpYet')}</p>`;
+      } else {
+        catWrap.innerHTML = activeCats.map(key => {
+          const meta = CATS[key];
+          const total = st.catTotals[key] || 0;
+          const pct = st.expense > 0 ? Math.round((total / st.expense) * 100) : 0;
+          const subs = st.catSubTotals[key] || {};
+          const subItems = Object.keys(SUBS).filter(sk => (subs[sk] || 0) > 0).map(sk =>
+            `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border ${SUBS[sk].badge}">${SUBS[sk].icon} ${subLabel(sk)}: ${fmt(subs[sk])}</span>`
+          );
+          return `
+            <div class="bg-slate-50/70 rounded-xl p-2.5 border border-slate-200/70 space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-800">${meta.icon} ${catLabel(key)}</span>
+                <span class="font-bold text-slate-900">${fmt(total)} <span class="text-[10px] font-normal text-slate-500">${pct}%</span></span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200/70 rounded-full overflow-hidden"><div class="h-full ${meta.bar} rounded-full" style="width:${pct}%"></div></div>
+              ${subItems.length ? `<div class="flex flex-wrap gap-1 pt-1">${subItems.join('')}</div>` : ''}
+            </div>`;
+        }).join('');
+      }
+      renderSiteTransactions();
+    }
+
+    window.renderSiteTransactions = function() {
+      if (!state.currentSiteId) return;
+      const CATS = getCategories();
+      const SUBS = getSubCategories();
+      const fType = document.getElementById('filter-type').value;
+      const fSub = document.getElementById('filter-subtype').value;
+      const fCat = document.getElementById('filter-category').value;
+      const fPartner = document.getElementById('filter-partner').value;
+      const p1Name = pName('p1');
+      const p2Name = pName('p2');
+
+      let list = state.transactions.filter(tx => tx.siteId === state.currentSiteId);
+      if (fType !== 'all') list = list.filter(tx => tx.type === fType);
+      if (fSub !== 'all') list = list.filter(tx => tx.type === 'expense' && tx.subCategory === fSub);
+      if (fCat !== 'all') list = list.filter(tx => tx.type === 'expense' && (tx.category || 'carpentry') === fCat);
+      if (fPartner !== 'all') list = list.filter(tx => tx.type === 'transfer' ? (tx.fromPartner === fPartner || tx.toPartner === fPartner) : tx.partner === fPartner);
+
+      document.getElementById('tx-count').textContent = `${list.length}`;
+      const container = document.getElementById('transactions-list');
+      const empty = document.getElementById('tx-empty');
+      if (list.length === 0) { container.innerHTML = ''; empty.classList.remove('hidden'); return; }
+      empty.classList.add('hidden');
+
+      container.innerHTML = list.map(tx => {
+        const attachBtn = (tx.attachment && tx.attachment.dataUrl)
+          ? `<button onclick="openAttachmentViewer('${tx.id}')" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-700"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i></button>` : '';
+        if (tx.type === 'transfer') {
+          const fn = tx.fromPartner === 'p1' ? p1Name : p2Name;
+          const tn = tx.toPartner === 'p1' ? p1Name : p2Name;
+          return `
+            <div class="bg-sky-50/60 rounded-2xl border border-sky-200/80 p-3 flex items-center justify-between gap-2 shadow-sm">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">🔄 ${t('typeTrf')}</span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-slate-700 border border-sky-200">${escapeHtml(fn)} → ${escapeHtml(tn)}</span>
+                </div>
+                <p class="text-xs font-semibold text-slate-800 mt-1 truncate">${escapeHtml(tx.note || t('typeTrf'))}</p>
+                <p class="text-[10px] text-slate-500">${escapeHtml(tx.date || '')}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <p class="text-sm font-bold text-sky-700 mr-1">${fmt(tx.amount)}</p>
+                ${attachBtn}
+                <button onclick="openEditTx('${tx.id}')" class="p-1.5 rounded-lg bg-white text-slate-600 border border-slate-200"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                <button onclick="confirmDeleteTx('${tx.id}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>`;
+        }
+        const isInc = tx.type === 'income';
+        const cat = CATS[tx.category] || CATS.carpentry;
+        const sub = (!isInc && tx.subCategory && SUBS[tx.subCategory]) ? SUBS[tx.subCategory] : null;
+        const pn = tx.partner === 'p1' ? p1Name : p2Name;
+        const sqftStr = (!isInc && tx.subCategory === 'sqft' && tx.sqftArea && tx.sqftRate) ? `<span class="text-[10px] font-bold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">${tx.sqftArea}×₹${tx.sqftRate}</span>` : '';
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/70 p-3 flex items-center justify-between gap-2 shadow-sm">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1 flex-wrap">
+                ${isInc ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">${t('income')}</span>` : `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${cat.color}">${cat.icon} ${catLabel(tx.category)}</span>`}
+                ${sub ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${sub.badge}">${sub.icon} ${subLabel(tx.subCategory)}</span>` : ''}
+                ${sqftStr}
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(pn)}</span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800 mt-1 truncate">${escapeHtml(tx.note || (isInc ? t('income') : catLabel(tx.category)))}</p>
+              <p class="text-[10px] text-slate-400">${escapeHtml(tx.date || '')}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <p class="text-sm font-bold ${isInc ? 'text-emerald-600' : 'text-rose-600'} mr-1">${isInc ? '+' : '-'}${fmt(tx.amount)}</p>
+              ${attachBtn}
+              <button onclick="openEditTx('${tx.id}')" class="p-1.5 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+              <button onclick="confirmDeleteTx('${tx.id}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>`;
+      }).join('');
+      lucide.createIcons();
+    };
+
+    // ==================== SITE MODAL & PER-CATEGORY SUB-CATEGORIES ====================
+    window.toggleSiteNewBox = (which) => {
+      if (which === 'work') document.getElementById('site-new-work-box').classList.toggle('hidden');
+      else document.getElementById('site-new-sub-box').classList.toggle('hidden');
+    };
+
+    window.addCustomWorkTypeFromSite = function() {
+      const inp = document.getElementById('site-new-work-input');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-4);
+      state.customCategories[key] = { ml: name, en: name, icon: '🛠️', color: 'bg-indigo-100 text-indigo-800', bar: 'bg-indigo-500', hasSub: true };
+      if (!state.modalAllowedCats.includes(key)) state.modalAllowedCats.push(key);
+      if (!state.modalCategorySubMap[key]) state.modalCategorySubMap[key] = ['labour', 'material', 'other'];
+      state.modalActiveSubTabCat = key;
+      inp.value = '';
+      document.getElementById('site-new-work-box').classList.add('hidden');
+      saveLocal();
+      renderSiteAllowedGrids();
+      showToast(name + ' ✓');
+    };
+
+    window.addCustomSubCategoryFromSite = function() {
+      const inp = document.getElementById('site-new-sub-input');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      const key = 'sub_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-4);
+      state.customSubCategories[key] = { ml: name, en: name, icon: '🏷️', badge: 'bg-slate-100 text-slate-800 border-slate-300' };
+      const activeCat = state.modalActiveSubTabCat || state.modalAllowedCats[0];
+      if (activeCat) {
+        if (!Array.isArray(state.modalCategorySubMap[activeCat])) state.modalCategorySubMap[activeCat] = getDefaultSubsForCat(activeCat);
+        if (!state.modalCategorySubMap[activeCat].includes(key)) state.modalCategorySubMap[activeCat].push(key);
+      }
+      inp.value = '';
+      document.getElementById('site-new-sub-box').classList.add('hidden');
+      saveLocal();
+      renderSiteAllowedGrids();
+      showToast(name + ' ✓');
+    };
+
+    window.selectSiteModalSubTab = function(catKey) {
+      state.modalActiveSubTabCat = catKey;
+      renderSiteAllowedGrids();
+    };
+
+    function renderSiteAllowedGrids() {
+      const SUBS = getSubCategories();
+      const CATS = getCategories();
+
+      // 1. Work Types Checkboxes
+      const catsGrid = document.getElementById('site-allowed-cats-grid');
+      if (catsGrid) {
+        catsGrid.innerHTML = Object.keys(CATS).map(k => {
+          const checked = state.modalAllowedCats.includes(k);
+          return `
+            <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${checked ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-white text-slate-700'} text-[11px] font-semibold cursor-pointer">
+              <input type="checkbox" value="${k}" ${checked ? 'checked' : ''} onchange="toggleModalAllowedCat('${k}')" class="accent-indigo-600 w-3.5 h-3.5" />
+              <span class="truncate">${CATS[k].icon} ${catLabel(k)}</span>
+            </label>`;
+        }).join('');
+      }
+
+      // 2. Category Tabs for Sub-Categories
+      if (state.modalAllowedCats.length && !state.modalAllowedCats.includes(state.modalActiveSubTabCat)) {
+        state.modalActiveSubTabCat = state.modalAllowedCats[0];
+      }
+      const tabsEl = document.getElementById('site-cat-tabs');
+      if (tabsEl) {
+        tabsEl.innerHTML = state.modalAllowedCats.map(k => {
+          const active = state.modalActiveSubTabCat === k;
+          return `<button type="button" onclick="selectSiteModalSubTab('${k}')" class="shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${active ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-700 border-indigo-200'}">${CATS[k] ? CATS[k].icon : ''} ${catLabel(k)}</button>`;
+        }).join('');
+      }
+
+      // 3. Sub-Categories Checkboxes for the ACTIVE Category Tab
+      const activeCat = state.modalActiveSubTabCat;
+      const activeSubs = activeCat ? (state.modalCategorySubMap[activeCat] || getDefaultSubsForCat(activeCat)) : [];
+      const subsGrid = document.getElementById('site-allowed-subs-grid');
+      if (subsGrid) {
+        if (!activeCat) {
+          subsGrid.innerHTML = `<p class="col-span-2 text-[11px] text-slate-500 text-center py-2">${t('pickWorkCat')}</p>`;
+        } else {
+          subsGrid.innerHTML = Object.keys(SUBS).map(k => {
+            const checked = activeSubs.includes(k);
+            return `
+              <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${checked ? 'border-indigo-500 bg-white text-indigo-900 shadow-sm' : 'border-slate-200 bg-white/60 text-slate-600'} text-[11px] font-semibold cursor-pointer">
+                <input type="checkbox" value="${k}" ${checked ? 'checked' : ''} onchange="toggleModalAllowedSub('${k}')" class="accent-indigo-600 w-3.5 h-3.5" />
+                <span class="truncate">${SUBS[k].icon} ${subLabel(k)}</span>
+              </label>`;
+          }).join('');
+        }
+      }
+    }
+
+    window.toggleModalAllowedSub = function(subKey) {
+      const catKey = state.modalActiveSubTabCat;
+      if (!catKey) return;
+      if (!Array.isArray(state.modalCategorySubMap[catKey])) {
+        state.modalCategorySubMap[catKey] = getDefaultSubsForCat(catKey);
+      }
+      if (state.modalCategorySubMap[catKey].includes(subKey)) {
+        state.modalCategorySubMap[catKey] = state.modalCategorySubMap[catKey].filter(x => x !== subKey);
+      } else {
+        state.modalCategorySubMap[catKey].push(subKey);
+      }
+      renderSiteAllowedGrids();
+    };
+
+    window.toggleModalAllowedCat = function(k) {
+      if (state.modalAllowedCats.includes(k)) {
+        state.modalAllowedCats = state.modalAllowedCats.filter(x => x !== k);
+      } else {
+        state.modalAllowedCats.push(k);
+        if (!state.modalCategorySubMap[k]) {
+          state.modalCategorySubMap[k] = getDefaultSubsForCat(k);
+        }
+        state.modalActiveSubTabCat = k;
+      }
+      renderSiteAllowedGrids();
+    };
+
+    window.openSiteModal = function(site = null) {
+      document.getElementById('site-id').value = site ? site.id : '';
+      document.getElementById('modal-site-title').textContent = site ? t('siteModalEdit') : t('siteModalAdd');
+      document.getElementById('site-name').value = site ? site.name : '';
+      document.getElementById('site-location').value = site ? (site.location || '') : '';
+      document.getElementById('site-quote-type').value = site && site.quoteType ? site.quoteType : 'quotation';
+      document.getElementById('site-quote-amount').value = site && site.quoteAmount ? site.quoteAmount : '';
+      document.getElementById('site-new-work-box').classList.add('hidden');
+      document.getElementById('site-new-sub-box').classList.add('hidden');
+
+      state.modalAllowedCats = site && Array.isArray(site.allowedCats) && site.allowedCats.length ? [...site.allowedCats] : ['carpentry', 'ceiling', 'painting'];
+      state.modalCategorySubMap = {};
+      if (site && site.categorySubMap && typeof site.categorySubMap === 'object') {
+        Object.keys(site.categorySubMap).forEach(ck => {
+          state.modalCategorySubMap[ck] = Array.isArray(site.categorySubMap[ck]) ? [...site.categorySubMap[ck]] : getDefaultSubsForCat(ck);
+        });
+      }
+      state.modalAllowedCats.forEach(ck => {
+        if (!state.modalCategorySubMap[ck]) {
+          state.modalCategorySubMap[ck] = (site && Array.isArray(site.allowedSubs) && site.allowedSubs.length)
+            ? [...site.allowedSubs]
+            : getDefaultSubsForCat(ck);
+        }
+      });
+      state.modalActiveSubTabCat = state.modalAllowedCats[0] || 'carpentry';
+      renderSiteAllowedGrids();
+
+      const co = site ? (site.careOf || 'p1') : state.deviceUser;
+      document.getElementById('site-careof').value = co;
+      if (site && site.p1Share !== undefined && site.p2Share !== undefined) {
+        document.getElementById('site-p1-share').value = site.p1Share;
+        document.getElementById('site-p2-share').value = site.p2Share;
+      } else onCareOfChange();
+      document.getElementById('modal-site').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.editCurrentSite = function() {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (site) openSiteModal(site);
+    };
+
+    window.onCareOfChange = function() {
+      const co = document.getElementById('site-careof').value;
+      document.getElementById('site-p1-share').value = co === 'p1' ? 65 : co === 'p2' ? 35 : 50;
+      document.getElementById('site-p2-share').value = co === 'p1' ? 35 : co === 'p2' ? 65 : 50;
+    };
+
+    window.syncShareInputs = function(changed) {
+      let val = Math.max(0, Math.min(100, Number(document.getElementById(changed === 'p1' ? 'site-p1-share' : 'site-p2-share').value) || 0));
+      document.getElementById(changed === 'p1' ? 'site-p2-share' : 'site-p1-share').value = 100 - val;
+    };
+
+    window.saveSite = async function(e) {
+      e.preventDefault();
+      const id = document.getElementById('site-id').value;
+      const now = Date.now();
+      const cleanName = document.getElementById('site-name').value.trim().replace(/\s+/g, ' ');
+      const finalCats = state.modalAllowedCats.length ? [...state.modalAllowedCats] : ['carpentry'];
+      const finalMap = {};
+      const unionSubs = new Set();
+      finalCats.forEach(ck => {
+        const list = Array.isArray(state.modalCategorySubMap[ck]) && state.modalCategorySubMap[ck].length
+          ? [...state.modalCategorySubMap[ck]]
+          : getDefaultSubsForCat(ck);
+        finalMap[ck] = list;
+        list.forEach(sk => unionSubs.add(sk));
+      });
+
+      const payload = {
+        name: cleanName,
+        location: document.getElementById('site-location').value.trim(),
+        quoteType: document.getElementById('site-quote-type').value || 'quotation',
+        quoteAmount: Number(document.getElementById('site-quote-amount').value) || 0,
+        allowedCats: finalCats,
+        categorySubMap: finalMap,
+        allowedSubs: Array.from(unionSubs),
+        careOf: document.getElementById('site-careof').value,
+        p1Share: Number(document.getElementById('site-p1-share').value) || 0,
+        p2Share: Number(document.getElementById('site-p2-share').value) || 0,
+        updatedAt: now
+      };
+
+      let targetId = id;
+      if (!targetId) {
+        const dup = state.sites.find(s => normalizeSiteName(s.name) === normalizeSiteName(cleanName));
+        if (dup) targetId = dup.id;
+      }
+
+      if (firebaseReady && currentUser) {
+        if (targetId) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', targetId), payload);
+        } else {
+          payload.isClosed = false; payload.createdAt = now;
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'sites'), payload);
+        }
+      } else {
+        if (targetId) {
+          const idx = state.sites.findIndex(s => s.id === targetId);
+          if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...payload };
+        } else {
+          state.sites.unshift({ id: 'local-' + now, isClosed: false, createdAt: now, ...payload });
+        }
+        sortSitesByRecentActivity();
+        saveLocal();
+        renderAll();
+      }
+      closeModal('modal-site');
+      showToast(t('saveBtn') + ' ✓');
+    };
+
+    // ==================== TRANSACTION MODAL (DYNAMIC SUB-CATEGORIES PER MAIN CATEGORY) ====================
+    function getActiveSiteCats(site) {
+      const CATS = getCategories();
+      return (site && Array.isArray(site.allowedCats) && site.allowedCats.length)
+        ? site.allowedCats.filter(k => CATS[k])
+        : Object.keys(CATS);
+    }
+
+    function renderTxWorkChips(site, selectedCat) {
+      const CATS = getCategories();
+      const cats = getActiveSiteCats(site);
+      const wrap = document.getElementById('tx-cat-chips-wrap');
+      wrap.innerHTML = cats.map(k => {
+        const active = selectedCat === k;
+        return `<button type="button" onclick="selectTxCategory('${k}')" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition ${active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'}">${CATS[k].icon} ${catLabel(k)}</button>`;
+      }).join('');
+
+      const addPanel = document.getElementById('tx-add-cat-panel');
+      const others = Object.keys(CATS).filter(k => !cats.includes(k));
+      addPanel.innerHTML = `
+        <div class="flex flex-wrap gap-1">
+          ${others.map(k => `<button type="button" onclick="addCatToCurrentSite('${k}')" class="px-2 py-1 rounded-lg border border-dashed border-indigo-400 bg-indigo-50 text-indigo-700 text-[10px] font-bold">+ ${catLabel(k)}</button>`).join('')}
+        </div>
+        <div class="flex gap-1.5">
+          <input id="tx-quick-cat-input" type="text" placeholder="New work type..." class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
+          <button type="button" onclick="quickAddWorkType()" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">+</button>
+        </div>`;
+    }
+
+    function renderTxSubChips(site, selectedCat, selectedSub) {
+      const SUBS = getSubCategories();
+      const subs = selectedCat ? getSiteSubsForCategory(site, selectedCat) : Object.keys(SUBS);
+      const lbl = document.getElementById('lbl-tx-work-cat');
+      if (lbl && selectedCat) {
+        lbl.textContent = `${catLabel(selectedCat)} → ${t('workCatLbl')}`;
+      }
+      const wrap = document.getElementById('tx-sub-chips-wrap');
+      wrap.innerHTML = subs.map(k => {
+        const active = selectedSub === k;
+        return `<button type="button" onclick="selectTxSubCategory('${k}')" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition ${active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 bg-white text-slate-700'}">${SUBS[k].icon} ${subLabel(k)}</button>`;
+      }).join('');
+
+      const addPanel = document.getElementById('tx-add-sub-panel');
+      const others = Object.keys(SUBS).filter(k => !subs.includes(k));
+      addPanel.innerHTML = `
+        <div class="flex flex-wrap gap-1">
+          ${others.map(k => `<button type="button" onclick="addSubToCurrentSite('${k}')" class="px-2 py-1 rounded-lg border border-dashed border-indigo-400 bg-white text-indigo-700 text-[10px] font-bold">+ ${subLabel(k)}</button>`).join('')}
+        </div>
+        <div class="flex gap-1.5">
+          <input id="tx-quick-sub-input" type="text" placeholder="New sub-category..." class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
+          <button type="button" onclick="quickAddSubCategory()" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">+</button>
+        </div>`;
+    }
+
+    window.toggleAddMoreSubs = () => document.getElementById('tx-add-sub-panel').classList.toggle('hidden');
+    window.toggleAddMoreCats = () => document.getElementById('tx-add-cat-panel').classList.toggle('hidden');
+
+    window.quickAddWorkType = function() {
+      const inp = document.getElementById('tx-quick-cat-input');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-4);
+      state.customCategories[key] = { ml: name, en: name, icon: '🛠️', color: 'bg-indigo-100 text-indigo-800', bar: 'bg-indigo-500', hasSub: true };
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (site) {
+        site.allowedCats = Array.isArray(site.allowedCats) ? [...site.allowedCats, key] : [key];
+        if (!site.categorySubMap) site.categorySubMap = {};
+        site.categorySubMap[key] = ['labour', 'material', 'other'];
+      }
+      saveLocal();
+      document.getElementById('tx-add-cat-panel').classList.add('hidden');
+      selectTxCategory(key);
+    };
+
+    window.quickAddSubCategory = function() {
+      const inp = document.getElementById('tx-quick-sub-input');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      const key = 'sub_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-4);
+      state.customSubCategories[key] = { ml: name, en: name, icon: '🏷️', badge: 'bg-slate-100 text-slate-800 border-slate-300' };
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      const selectedCat = document.getElementById('tx-category').value;
+      if (site && selectedCat) {
+        if (!site.categorySubMap) site.categorySubMap = {};
+        const cur = Array.isArray(site.categorySubMap[selectedCat]) ? [...site.categorySubMap[selectedCat]] : getSiteSubsForCategory(site, selectedCat);
+        if (!cur.includes(key)) cur.push(key);
+        site.categorySubMap[selectedCat] = cur;
+      }
+      saveLocal();
+      document.getElementById('tx-add-sub-panel').classList.add('hidden');
+      selectTxSubCategory(key);
+    };
+
+    window.addSubToCurrentSite = async function(subKey) {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      const selectedCat = document.getElementById('tx-category').value;
+      if (!site || !selectedCat) return;
+      if (!site.categorySubMap) site.categorySubMap = {};
+      const list = getSiteSubsForCategory(site, selectedCat);
+      if (!list.includes(subKey)) list.push(subKey);
+      site.categorySubMap[selectedCat] = list;
+      if (firebaseReady && currentUser) {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id), { categorySubMap: site.categorySubMap, updatedAt: Date.now() });
+      } else saveLocal();
+      document.getElementById('tx-add-sub-panel').classList.add('hidden');
+      selectTxSubCategory(subKey);
+    };
+
+    window.addCatToCurrentSite = async function(catKey) {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (!site) return;
+      const list = Array.isArray(site.allowedCats) ? [...site.allowedCats] : ['carpentry'];
+      if (!list.includes(catKey)) list.push(catKey);
+      site.allowedCats = list;
+      if (!site.categorySubMap) site.categorySubMap = {};
+      if (!site.categorySubMap[catKey]) site.categorySubMap[catKey] = getDefaultSubsForCat(catKey);
+      if (firebaseReady && currentUser) {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id), { allowedCats: list, categorySubMap: site.categorySubMap, updatedAt: Date.now() });
+      } else saveLocal();
+      document.getElementById('tx-add-cat-panel').classList.add('hidden');
+      selectTxCategory(catKey);
+    };
+
+    window.openTxModal = function(tx = null) {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (!site) return;
+      document.getElementById('modal-tx-site').textContent = site.name;
+      document.getElementById('modal-tx-title').textContent = tx ? t('txModalEdit') : t('txModalAdd');
+      document.getElementById('tx-id').value = tx ? tx.id : '';
+      document.getElementById('tx-amount').value = tx ? tx.amount : '';
+      document.getElementById('tx-date').value = tx ? (tx.date || todayISO()) : todayISO();
+      document.getElementById('tx-note').value = tx ? (tx.note || '') : '';
+      document.getElementById('tx-sqft-area').value = tx && tx.sqftArea ? tx.sqftArea : '';
+      document.getElementById('tx-sqft-rate').value = tx && tx.sqftRate ? tx.sqftRate : '';
+      document.getElementById('tx-add-sub-panel').classList.add('hidden');
+      document.getElementById('tx-add-cat-panel').classList.add('hidden');
+
+      state.pendingAttachment = (tx && tx.attachment) ? tx.attachment : null;
+      document.getElementById('tx-file-input').value = '';
+      renderAttachmentPreview();
+
+      setTxType(tx ? tx.type : 'expense');
+      selectTxPartner(tx ? (tx.partner || state.deviceUser) : state.deviceUser);
+
+      if (tx && tx.type === 'expense') {
+        document.getElementById('tx-category').value = tx.category || '';
+        document.getElementById('tx-subcategory').value = tx.subCategory || '';
+        renderTxWorkChips(site, tx.category || '');
+        renderTxSubChips(site, tx.category || '', tx.subCategory || '');
+        document.getElementById('tx-work-cat-section').classList.remove('hidden');
+        document.getElementById('tx-sqft-box').classList.toggle('hidden', tx.subCategory !== 'sqft');
+      } else {
+        document.getElementById('tx-category').value = '';
+        document.getElementById('tx-subcategory').value = '';
+        renderTxWorkChips(site, '');
+        renderTxSubChips(site, '', '');
+        document.getElementById('tx-work-cat-section').classList.add('hidden');
+        document.getElementById('tx-sqft-box').classList.add('hidden');
+      }
+
+      if (tx && tx.type === 'transfer') {
+        document.getElementById('tx-from-partner').value = tx.fromPartner || state.deviceUser;
+        document.getElementById('tx-to-partner').value = tx.toPartner || (tx.fromPartner === 'p1' ? 'p2' : 'p1');
+      } else {
+        document.getElementById('tx-from-partner').value = state.deviceUser;
+        document.getElementById('tx-to-partner').value = state.deviceUser === 'p1' ? 'p2' : 'p1';
+      }
+      document.getElementById('modal-tx').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.openEditTx = (txId) => { const tx = state.transactions.find(x => x.id === txId); if (tx) openTxModal(tx); };
+
+    window.setTxType = function(type) {
+      document.getElementById('tx-type').value = type;
+      const eBtn = document.getElementById('btn-type-expense');
+      const iBtn = document.getElementById('btn-type-income');
+      const tBtn = document.getElementById('btn-type-transfer');
+      const catWrap = document.getElementById('tx-category-wrap');
+      const singleP = document.getElementById('tx-single-partner-wrap');
+      const trfP = document.getElementById('tx-transfer-partner-wrap');
+      const pLbl = document.getElementById('tx-partner-label');
+      const subBtn = document.getElementById('btn-tx-submit');
+
+      eBtn.className = 'py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition';
+      iBtn.className = 'py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition';
+      tBtn.className = 'py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 transition';
+
+      if (type === 'expense') {
+        eBtn.className = 'py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 text-white shadow-sm transition';
+        catWrap.classList.remove('hidden'); singleP.classList.remove('hidden'); trfP.classList.add('hidden');
+        pLbl.textContent = t('paidBy');
+        subBtn.className = 'w-full py-2.5 rounded-xl bg-rose-600 text-white font-bold text-sm';
+        subBtn.textContent = t('saveExp');
+      } else if (type === 'income') {
+        iBtn.className = 'py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow-sm transition';
+        catWrap.classList.add('hidden'); singleP.classList.remove('hidden'); trfP.classList.add('hidden');
+        pLbl.textContent = t('recvBy');
+        subBtn.className = 'w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm';
+        subBtn.textContent = t('saveInc');
+      } else {
+        tBtn.className = 'py-1.5 rounded-lg text-[11px] font-bold bg-sky-600 text-white shadow-sm transition';
+        catWrap.classList.add('hidden'); singleP.classList.add('hidden'); trfP.classList.remove('hidden');
+        subBtn.className = 'w-full py-2.5 rounded-xl bg-sky-600 text-white font-bold text-sm';
+        subBtn.textContent = t('saveTrf');
+      }
+    };
+
+    window.syncTransferTo = function() {
+      const from = document.getElementById('tx-from-partner').value;
+      document.getElementById('tx-to-partner').value = from === 'p1' ? 'p2' : 'p1';
+    };
+
+    window.selectTxCategory = function(cat) {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      const currentCat = document.getElementById('tx-category').value;
+      const subSection = document.getElementById('tx-work-cat-section');
+      if (currentCat === cat) {
+        document.getElementById('tx-category').value = '';
+        document.getElementById('tx-subcategory').value = '';
+        renderTxWorkChips(site, '');
+        subSection.classList.add('hidden');
+        document.getElementById('tx-sqft-box').classList.add('hidden');
+      } else {
+        document.getElementById('tx-category').value = cat;
+        const allowedForCat = getSiteSubsForCategory(site, cat);
+        const currentSub = document.getElementById('tx-subcategory').value;
+        const validSub = allowedForCat.includes(currentSub) ? currentSub : '';
+        document.getElementById('tx-subcategory').value = validSub;
+        renderTxWorkChips(site, cat);
+        subSection.classList.remove('hidden');
+        renderTxSubChips(site, cat, validSub);
+        document.getElementById('tx-sqft-box').classList.toggle('hidden', validSub !== 'sqft');
+      }
+      lucide.createIcons();
+    };
+
+    window.selectTxSubCategory = function(sub) {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      const selectedCat = document.getElementById('tx-category').value;
+      document.getElementById('tx-subcategory').value = sub;
+      renderTxSubChips(site, selectedCat, sub);
+      document.getElementById('tx-sqft-box').classList.toggle('hidden', sub !== 'sqft');
+    };
+
+    window.calcSqFtAmount = function() {
+      const area = Number(document.getElementById('tx-sqft-area').value) || 0;
+      const rate = Number(document.getElementById('tx-sqft-rate').value) || 0;
+      if (area > 0 && rate > 0) document.getElementById('tx-amount').value = Math.round(area * rate * 100) / 100;
+    };
+
+    window.selectTxPartner = function(p) {
+      document.getElementById('tx-partner').value = p;
+      document.getElementById('btn-partner-p1').className = p === 'p1'
+        ? 'py-2 px-2 rounded-lg border border-blue-600 bg-blue-600 text-white text-xs font-bold truncate shadow-sm transition'
+        : 'py-2 px-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold truncate transition';
+      document.getElementById('btn-partner-p2').className = p === 'p2'
+        ? 'py-2 px-2 rounded-lg border border-blue-600 bg-blue-600 text-white text-xs font-bold truncate shadow-sm transition'
+        : 'py-2 px-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold truncate transition';
+    };
+
+    window.saveTransaction = async function(e) {
+      e.preventDefault();
+      if (!state.currentSiteId) return;
+      const id = document.getElementById('tx-id').value;
+      const type = document.getElementById('tx-type').value;
+      let category = type;
+      let subCategory = null;
+      if (type === 'expense') {
+        category = document.getElementById('tx-category').value;
+        subCategory = document.getElementById('tx-subcategory').value;
+        if (!category) { showToast(t('pickWorkCat')); return; }
+        if (!subCategory) { showToast(t('pickSubFirst')); return; }
+      }
+      const now = Date.now();
+      const payload = {
+        siteId: state.currentSiteId, type, category, subCategory,
+        sqftArea: (subCategory === 'sqft') ? (Number(document.getElementById('tx-sqft-area').value) || null) : null,
+        sqftRate: (subCategory === 'sqft') ? (Number(document.getElementById('tx-sqft-rate').value) || null) : null,
+        amount: Number(document.getElementById('tx-amount').value) || 0,
+        partner: type === 'transfer' ? document.getElementById('tx-from-partner').value : document.getElementById('tx-partner').value,
+        fromPartner: type === 'transfer' ? document.getElementById('tx-from-partner').value : null,
+        toPartner: type === 'transfer' ? document.getElementById('tx-to-partner').value : null,
+        date: document.getElementById('tx-date').value || todayISO(),
+        note: document.getElementById('tx-note').value.trim(),
+        attachment: state.pendingAttachment || null,
+        updatedAt: now
+      };
+      if (firebaseReady && currentUser) {
+        if (id) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', id), payload);
+        else { payload.createdAt = now; await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'transactions'), payload); }
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', state.currentSiteId), { updatedAt: now });
+      } else {
+        if (id) { const idx = state.transactions.findIndex(x => x.id === id); if (idx > -1) state.transactions[idx] = { ...state.transactions[idx], ...payload }; }
+        else state.transactions.unshift({ id: 'local-' + now, createdAt: now, ...payload });
+        const sIdx = state.sites.findIndex(s => s.id === state.currentSiteId);
+        if (sIdx > -1) state.sites[sIdx].updatedAt = now;
+        sortSitesByRecentActivity(); saveLocal(); renderAll();
+      }
+      closeModal('modal-tx');
+      showToast(t('saveBtn') + ' ✓');
+    };
+
+    // ==================== ATTACHMENTS, CLOSE, DELETE, PRINT ====================
+    window.handleBillFile = async function(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.type === 'application/pdf') {
+        const reader = new FileReader();
+        reader.onload = () => { state.pendingAttachment = { name: file.name, type: 'application/pdf', size: file.size, dataUrl: reader.result }; renderAttachmentPreview(); };
+        reader.readAsDataURL(file);
+        return;
+      }
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+            c.width = img.width * scale; c.height = img.height * scale;
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const dataUrl = c.toDataURL('image/jpeg', 0.72);
+            state.pendingAttachment = { name: file.name, type: 'image/jpeg', size: Math.round((dataUrl.length * 3) / 4), dataUrl };
+            renderAttachmentPreview();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+
+    function renderAttachmentPreview() {
+      const status = document.getElementById('tx-file-status');
+      const rem = document.getElementById('tx-file-remove');
+      if (!state.pendingAttachment) { status.textContent = t('noFile'); rem.classList.add('hidden'); return; }
+      status.textContent = `${t('fileAttached')} ${state.pendingAttachment.name}`;
+      rem.classList.remove('hidden');
+    }
+
+    window.removeBillAttachment = () => { state.pendingAttachment = null; document.getElementById('tx-file-input').value = ''; renderAttachmentPreview(); };
+
+    window.openAttachmentViewer = function(txId) {
+      const tx = state.transactions.find(x => x.id === txId);
+      if (!tx || !tx.attachment) return;
+      document.getElementById('viewer-title').textContent = tx.attachment.name || 'Bill';
+      document.getElementById('viewer-size').textContent = fmtBytes(tx.attachment.size);
+      const dl = document.getElementById('viewer-download');
+      dl.href = tx.attachment.dataUrl; dl.download = tx.attachment.name || 'bill';
+      document.getElementById('viewer-body').innerHTML = (tx.attachment.type || '').startsWith('image/')
+        ? `<img src="${tx.attachment.dataUrl}" class="max-w-full max-h-[70vh] rounded-lg object-contain" />`
+        : `<iframe src="${tx.attachment.dataUrl}" class="w-full h-[65vh] rounded-lg bg-white"></iframe>`;
+      document.getElementById('modal-viewer').classList.remove('hidden');
+    };
+
+    window.confirmReceiveAndCloseSite = async function(siteId, payer, receiver, amount) {
+      const pName = receiver === 'p1' ? state.settings.partner1 : state.settings.partner2;
+      const now = Date.now();
+      const data = { isClosed: true, closedAt: now, closedBy: state.deviceUser, closedByName: pName, settledAmount: amount, updatedAt: now };
+      if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', siteId), data);
+      else { const idx = state.sites.findIndex(s => s.id === siteId); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      showToast(t('closedBannerTitle'));
+    };
+
+    window.confirmManualCloseSite = async function(siteId) {
+      const uName = state.deviceUser === 'p1' ? state.settings.partner1 : state.settings.partner2;
+      const now = Date.now();
+      const data = { isClosed: true, closedAt: now, closedBy: state.deviceUser, closedByName: uName, updatedAt: now };
+      if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', siteId), data);
+      else { const idx = state.sites.findIndex(s => s.id === siteId); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      showToast(t('closedBannerTitle'));
+    };
+
+    window.reopenCurrentSite = async function() {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (!site) return;
+      const data = { isClosed: false, updatedAt: Date.now() };
+      if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id), data);
+      else { const idx = state.sites.findIndex(s => s.id === site.id); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      showToast(t('reopenShort') + ' ✓');
+    };
+
+    window.confirmDeleteCurrentSite = function() {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (!site) return;
+      document.getElementById('confirm-title').textContent = `${site.name}?`;
+      document.getElementById('confirm-desc').textContent = t('del');
+      const yes = document.getElementById('confirm-yes-btn');
+      yes.textContent = t('del');
+      yes.onclick = async () => {
+        const txsToDel = state.transactions.filter(x => x.siteId === site.id);
+        if (firebaseReady && currentUser) {
+          for (const x of txsToDel) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', x.id));
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id));
+        } else {
+          state.transactions = state.transactions.filter(x => x.siteId !== site.id);
+          state.sites = state.sites.filter(s => s.id !== site.id);
+          saveLocal(); renderAll();
+        }
+        state.currentSiteId = null;
+        closeModal('modal-confirm');
+      };
+      document.getElementById('modal-confirm').classList.remove('hidden');
+    };
+
+    window.confirmDeleteTx = function(txId) {
+      document.getElementById('confirm-title').textContent = t('del') + '?';
+      document.getElementById('confirm-desc').textContent = '';
+      const yes = document.getElementById('confirm-yes-btn');
+      yes.textContent = t('del');
+      yes.onclick = async () => {
+        if (firebaseReady && currentUser) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', txId));
+        else { state.transactions = state.transactions.filter(x => x.id !== txId); saveLocal(); renderAll(); }
+        closeModal('modal-confirm');
+      };
+      document.getElementById('modal-confirm').classList.remove('hidden');
+    };
+
+    window.printSiteReport = function() {
+      const site = state.sites.find(s => s.id === state.currentSiteId);
+      if (!site) return;
+      const st = calcSiteStats(site);
+      document.getElementById('print-area').innerHTML = `<h1>${escapeHtml(state.settings.companyName)}</h1><h2>${escapeHtml(site.name)}</h2><p>${t('income')}: ${fmt(st.income)} | ${t('expense')}: ${fmt(st.expense)} | ${t('profit')}: ${fmt(st.profit)}</p>`;
+      setTimeout(() => window.print(), 120);
+    };
+
+    window.printOverallReport = function() {
+      const targetSites = state.summaryMode === 'all' ? state.sites : state.sites.filter(s => !s.isClosed);
+      let inc = 0, exp = 0;
+      targetSites.forEach(s => { const st = calcSiteStats(s); inc += st.income; exp += st.expense; });
+      document.getElementById('print-area').innerHTML = `<h1>${escapeHtml(state.settings.companyName)}</h1><p>${t('income')}: ${fmt(inc)} | ${t('expense')}: ${fmt(exp)} | ${t('profit')}: ${fmt(inc - exp)}</p>`;
+      setTimeout(() => window.print(), 120);
+    };
+
+    window.openSite = (id) => {
+      state.currentSiteId = id;
+      state.ddProfitOpen = false;
+      state.ddCatsOpen = false;
+      document.getElementById('dd-profit-body').classList.add('hidden');
+      document.getElementById('dd-cats-body').classList.add('hidden');
+      document.getElementById('dd-profit-chevron').classList.remove('rotate-180');
+      document.getElementById('dd-cats-chevron').classList.remove('rotate-180');
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.navigateHome = () => { state.currentSiteId = null; renderAll(); };
+    window.toggleOverallSummary = () => { state.overallOpen = !state.overallOpen; document.getElementById('overall-summary-body').classList.toggle('hidden', !state.overallOpen); document.getElementById('overall-chevron').classList.toggle('rotate-180', state.overallOpen); };
+    window.handleFabClick = () => { if (state.currentSiteId) openTxModal(); else openSiteModal(); };
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+    window.openSettingsModal = () => {
+      document.getElementById('set-company').value = state.settings.companyName || '';
+      document.getElementById('set-p1').value = state.settings.partner1 || '';
+      document.getElementById('set-p2').value = state.settings.partner2 || '';
+      document.getElementById('set-gas-url').value = state.settings.gasUrl || '';
+      document.getElementById('set-device-user').value = state.deviceUser || 'p1';
+      document.getElementById('modal-settings').classList.remove('hidden');
+      lucide.createIcons();
+    };
+    window.saveSettings = async (e) => {
+      e.preventDefault();
+      state.deviceUser = document.getElementById('set-device-user').value || 'p1';
+      const data = {
+        ...state.settings,
+        companyName: document.getElementById('set-company').value.trim(),
+        partner1: document.getElementById('set-p1').value.trim(),
+        partner2: document.getElementById('set-p2').value.trim(),
+        gasUrl: document.getElementById('set-gas-url').value.trim(),
+        updatedAt: Date.now()
+      };
+      if (firebaseReady && currentUser) await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'company'), data, { merge: true });
+      state.settings = data; saveLocal(); renderAll(); closeModal('modal-settings'); showToast(t('saveBtn') + ' ✓');
+    };
+
+    const todayISO = () => new Date().toISOString().split('T')[0];
+    const escapeHtml = (str) => String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    lucide.createIcons();
+    initFirebase();
+  </script>
+</body>
+</html>
