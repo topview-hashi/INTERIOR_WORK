@@ -483,7 +483,6 @@
               <i data-lucide="sheet" class="w-4 h-4 text-emerald-700"></i>
               <span>Google Sheet & Apps Script</span>
             </label>
-            <button type="button" onclick="toggleGasGuide()" class="text-[10px] font-bold text-emerald-700 underline">Script Code</button>
           </div>
           <div>
             <label id="lbl-set-gas-url" class="block text-[10px] font-semibold text-emerald-900 mb-1">Apps Script Web App URL</label>
@@ -496,54 +495,6 @@
             <button type="button" onclick="pullFromGoogleSheet()" class="py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition">
               <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i> <span id="lbl-gas-pull">Pull Sheet</span>
             </button>
-          </div>
-          <div id="gas-code-box" class="hidden space-y-1.5 pt-1">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-bold text-slate-700">Code.gs (Apps Script)</span>
-              <button type="button" onclick="copyGasCode()" class="text-[10px] font-bold text-indigo-600">Copy</button>
-            </div>
-            <pre id="gas-code-pre" class="bg-slate-900 text-emerald-300 text-[9px] p-2.5 rounded-xl overflow-x-auto max-h-40 select-all">function doPost(e) {
-  try {
-    var data = JSON.parse(e.postData.contents);
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    writeSheet(ss, 'Settings', [['companyName','partner1','partner2','updatedAt'], [data.settings.companyName, data.settings.partner1, data.settings.partner2, new Date().toISOString()]]);
-    var siteRows = [['id','name','location','careOf','p1Share','p2Share','quoteType','quoteAmount','isClosed','categorySubMap']];
-    (data.sites || []).forEach(function(s){ siteRows.push([s.id,s.name,s.location||'',s.careOf||'',s.p1Share||0,s.p2Share||0,s.quoteType||'',s.quoteAmount||0,s.isClosed?true:false, JSON.stringify(s.categorySubMap||{})]); });
-    writeSheet(ss, 'Sites', siteRows);
-    var txRows = [['id','siteId','type','subCategory','category','partner','fromPartner','toPartner','amount','date','note']];
-    (data.transactions || []).forEach(function(t){ txRows.push([t.id,t.siteId,t.type,t.subCategory||'',t.category||'',t.partner||'',t.fromPartner||'',t.toPartner||'',t.amount||0,t.date||'',t.note||'']); });
-    writeSheet(ss, 'Transactions', txRows);
-    return ContentService.createTextOutput(JSON.stringify({ok:true, syncedAt:new Date().toISOString()})).setMimeType(ContentService.MimeType.JSON);
-  } catch(err) {
-    return ContentService.createTextOutput(JSON.stringify({ok:false, error:err.message})).setMimeType(ContentService.MimeType.JSON);
-  }
-}
-function doGet(e) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sites = readObjects(ss, 'Sites').map(function(s){
-    try { s.categorySubMap = s.categorySubMap ? JSON.parse(s.categorySubMap) : {}; } catch(err) { s.categorySubMap = {}; }
-    return s;
-  });
-  return ContentService.createTextOutput(JSON.stringify({
-    ok:true,
-    settings: readObjects(ss, 'Settings')[0] || null,
-    sites: sites,
-    transactions: readObjects(ss, 'Transactions')
-  })).setMimeType(ContentService.MimeType.JSON);
-}
-function writeSheet(ss, name, rows) {
-  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  sh.clearContents();
-  sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-}
-function readObjects(ss, name) {
-  var sh = ss.getSheetByName(name);
-  if (!sh) return [];
-  var vals = sh.getDataRange().getValues();
-  if (vals.length &lt; 2) return [];
-  var headers = vals[0];
-  return vals.slice(1).map(function(r){ var o={}; headers.forEach(function(h,i){ o[h]=r[i]; }); return o; });
-}</pre>
           </div>
         </div>
 
@@ -1126,6 +1077,8 @@ function readObjects(ss, name) {
       customSubCategories: {},
       sites: [],
       transactions: [],
+      deletedSiteIds: {},
+      deletedTxIds: {},
       currentSiteId: null,
       siteFilter: 'all',
       summaryMode: 'open',
@@ -1196,6 +1149,8 @@ function readObjects(ss, name) {
         localStorage.setItem('tv_interior_device_user', state.deviceUser);
         localStorage.setItem('tv_interior_custom_cats', JSON.stringify(state.customCategories));
         localStorage.setItem('tv_interior_custom_subs', JSON.stringify(state.customSubCategories));
+        localStorage.setItem('tv_interior_deleted_sites', JSON.stringify(normalizeTombstones(state.deletedSiteIds)));
+        localStorage.setItem('tv_interior_deleted_tx', JSON.stringify(normalizeTombstones(state.deletedTxIds)));
       } catch (e) {}
     }
 
@@ -1215,6 +1170,10 @@ function readObjects(ss, name) {
         if (du === 'p1' || du === 'p2') state.deviceUser = du;
         if (cc) state.customCategories = JSON.parse(cc);
         if (cs) state.customSubCategories = JSON.parse(cs);
+        const ds = localStorage.getItem('tv_interior_deleted_sites');
+        const dt = localStorage.getItem('tv_interior_deleted_tx');
+        if (ds) state.deletedSiteIds = normalizeTombstones(JSON.parse(ds));
+        if (dt) state.deletedTxIds = normalizeTombstones(JSON.parse(dt));
       } catch (e) {}
     }
 
@@ -1269,24 +1228,118 @@ function readObjects(ss, name) {
       }
     }
 
-    // ==================== GOOGLE SHEET SYNC ====================
-    window.toggleGasGuide = () => document.getElementById('gas-code-box').classList.toggle('hidden');
-    window.copyGasCode = () => {
-      const code = document.getElementById('gas-code-pre').textContent;
-      navigator.clipboard && navigator.clipboard.writeText(code);
-      showToast('Apps Script copied ✓');
-    };
+    // ==================== GOOGLE SHEET 2-WAY AUTO SYNC ====================
+    let _autoSyncTimer = null;
+    let _isSyncing = false;
 
-    window.syncToGoogleSheet = async function() {
+    function normalizeTombstones(raw) {
+      const map = {};
+      if (!raw) return map;
+      if (Array.isArray(raw)) {
+        raw.forEach(item => {
+          if (typeof item === 'string' && item) map[item] = Date.now();
+          else if (item && item.id) map[item.id] = Number(item.deletedAt || item.updatedAt || Date.now()) || Date.now();
+        });
+        return map;
+      }
+      if (typeof raw === 'object') {
+        Object.keys(raw).forEach(k => {
+          if (k) map[k] = Number(raw[k] || Date.now()) || Date.now();
+        });
+      }
+      return map;
+    }
+
+    function markDeletedSite(id) {
+      if (!id) return;
+      state.deletedSiteIds = normalizeTombstones(state.deletedSiteIds);
+      state.deletedSiteIds[id] = Date.now();
+    }
+
+    function markDeletedTx(id) {
+      if (!id) return;
+      state.deletedTxIds = normalizeTombstones(state.deletedTxIds);
+      state.deletedTxIds[id] = Date.now();
+    }
+
+    function pruneOldTombstones(tombstones, maxAgeMs = 90 * 24 * 60 * 60 * 1000) {
+      const map = normalizeTombstones(tombstones);
+      const cutoff = Date.now() - maxAgeMs;
+      const pruned = {};
+      Object.keys(map).forEach(id => {
+        if ((map[id] || 0) >= cutoff) pruned[id] = map[id];
+      });
+      return pruned;
+    }
+
+    function mergeTombstones(localTombs, remoteTombs) {
+      const lMap = normalizeTombstones(localTombs);
+      const rMap = normalizeTombstones(remoteTombs);
+      const merged = { ...lMap };
+      Object.keys(rMap).forEach(id => {
+        if (!merged[id] || rMap[id] > merged[id]) merged[id] = rMap[id];
+      });
+      return pruneOldTombstones(merged);
+    }
+
+    function mergeRecordsByUpdatedAt(localArr, remoteArr, tombstones) {
+      const tMap = normalizeTombstones(tombstones);
+      const map = new Map();
+      (localArr || []).forEach(item => {
+        if (!item || !item.id) return;
+        const itemTime = Number(new Date(item.updatedAt || item.createdAt || 0).getTime()) || 0;
+        const delTime = tMap[item.id] || 0;
+        if (delTime && itemTime <= delTime) return;
+        map.set(item.id, item);
+      });
+      (remoteArr || []).forEach(item => {
+        if (!item || !item.id) return;
+        const rTime = Number(new Date(item.updatedAt || item.createdAt || 0).getTime()) || 0;
+        const delTime = tMap[item.id] || 0;
+        if (delTime && rTime <= delTime) return;
+        const existing = map.get(item.id);
+        const lTime = existing ? (Number(new Date(existing.updatedAt || existing.createdAt || 0).getTime()) || 0) : -1;
+        if (!existing || rTime >= lTime) {
+          map.set(item.id, existing ? { ...existing, ...item } : item);
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function scheduleAutoSync() {
+      if (!state.settings.gasUrl) return;
+      clearTimeout(_autoSyncTimer);
+      _autoSyncTimer = setTimeout(() => {
+        if (navigator.onLine) {
+          syncToGoogleSheet(true);
+        }
+      }, 1500);
+    }
+
+    let _pendingPush = false;
+
+    window.syncToGoogleSheet = async function(silent = false) {
       const url = (document.getElementById('set-gas-url')?.value || state.settings.gasUrl || '').trim();
       if (!url) {
         setSheetSyncIndicator('none', t('sheetNotSet'));
-        openSettingsModal();
-        showToast('Apps Script URL ചേർക്കുക');
-        return;
+        if (!silent) {
+          openSettingsModal();
+          showToast('Apps Script URL ചേർക്കുക');
+        }
+        return false;
       }
       state.settings.gasUrl = url;
       saveLocal();
+      if (!navigator.onLine) {
+        _pendingPush = true;
+        setSheetSyncIndicator('none', t('syncOffline'));
+        return false;
+      }
+      if (_isSyncing) {
+        _pendingPush = true;
+        return false;
+      }
+      _isSyncing = true;
       setSheetSyncIndicator('syncing', t('sheetSyncing'));
       try {
         await fetch(url, {
@@ -1297,45 +1350,102 @@ function readObjects(ss, name) {
             settings: state.settings,
             sites: state.sites,
             transactions: state.transactions,
+            deletedSiteIds: normalizeTombstones(state.deletedSiteIds),
+            deletedTxIds: normalizeTombstones(state.deletedTxIds),
             customCategories: state.customCategories,
             customSubCategories: state.customSubCategories
           })
         });
+        _pendingPush = false;
         state.settings.lastSheetSync = new Date().toISOString();
         saveLocal();
         setSheetSyncIndicator('ok', t('sheetSynced'));
-        showToast(t('sheetSynced'));
+        if (!silent) showToast(t('sheetSynced'));
+        return true;
       } catch (err) {
+        _pendingPush = true;
         setSheetSyncIndicator('error', t('sheetErr'));
-        showToast(t('sheetErr'));
+        if (!silent) showToast(t('sheetErr'));
+        return false;
+      } finally {
+        _isSyncing = false;
       }
     };
 
-    window.pullFromGoogleSheet = async function() {
+    window.pullFromGoogleSheet = async function(silent = false) {
       const url = (document.getElementById('set-gas-url')?.value || state.settings.gasUrl || '').trim();
-      if (!url) { showToast('Apps Script URL ചേർക്കുക'); return; }
+      if (!url) {
+        if (!silent) showToast('Apps Script URL ചേർക്കുക');
+        return false;
+      }
       state.settings.gasUrl = url;
       saveLocal();
+      if (!navigator.onLine) return false;
+      if (_isSyncing) return false;
+      _isSyncing = true;
       setSheetSyncIndicator('syncing', t('sheetSyncing'));
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
         if (data && data.ok) {
           if (data.settings) state.settings = { ...state.settings, ...data.settings, gasUrl: url };
-          if (Array.isArray(data.sites) && data.sites.length) state.sites = data.sites;
-          if (Array.isArray(data.transactions) && data.transactions.length) state.transactions = data.transactions;
+
+          const mergedDelSites = mergeTombstones(state.deletedSiteIds, data.deletedSiteIds);
+          const mergedDelTx = mergeTombstones(state.deletedTxIds, data.deletedTxIds);
+          state.deletedSiteIds = mergedDelSites;
+          state.deletedTxIds = mergedDelTx;
+
+          state.sites = mergeRecordsByUpdatedAt(state.sites, data.sites || [], mergedDelSites);
+          state.transactions = mergeRecordsByUpdatedAt(state.transactions, data.transactions || [], mergedDelTx);
+          sortSitesByRecentActivity();
+          state.transactions.sort((a, b) => {
+            const da = a.date || '', db2 = b.date || '';
+            if (da !== db2) return db2.localeCompare(da);
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          });
+
+          if (data.customCategories && typeof data.customCategories === 'object') {
+            state.customCategories = { ...data.customCategories, ...state.customCategories };
+          }
+          if (data.customSubCategories && typeof data.customSubCategories === 'object') {
+            state.customSubCategories = { ...data.customSubCategories, ...state.customSubCategories };
+          }
+
+          state.settings.lastSheetSync = new Date().toISOString();
           saveLocal();
           renderAll();
           setSheetSyncIndicator('ok', t('sheetSynced'));
-          showToast('Sheet Loaded ✓');
+          if (!silent) showToast('Sheet Merged ✓');
+          return true;
         } else {
           setSheetSyncIndicator('error', t('sheetErr'));
+          return false;
         }
       } catch (err) {
         setSheetSyncIndicator('error', t('sheetErr'));
-        showToast(t('sheetErr'));
+        if (!silent) showToast(t('sheetErr'));
+        return false;
+      } finally {
+        _isSyncing = false;
+        if (_pendingPush && navigator.onLine) {
+          setTimeout(() => syncToGoogleSheet(true), 400);
+        }
       }
     };
+
+    // Auto-sync when internet comes back online or app comes to foreground
+    window.addEventListener('online', async () => {
+      if (!state.settings.gasUrl) return;
+      const pulled = await pullFromGoogleSheet(true);
+      if (!pulled || _pendingPush) {
+        await syncToGoogleSheet(true);
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && state.settings.gasUrl) {
+        pullFromGoogleSheet(true);
+      }
+    });
 
     // ==================== LANGUAGE SWITCHER ====================
     window.toggleLanguage = function() {
@@ -1500,6 +1610,7 @@ function readObjects(ss, name) {
         if (typeof __firebase_config === 'undefined' || !__firebase_config) {
           setSyncStatus(false, t('syncOffline'));
           renderAll();
+          if (navigator.onLine && state.settings.gasUrl) { pullFromGoogleSheet(true); }
           return;
         }
         const firebaseConfig = JSON.parse(__firebase_config);
@@ -2175,6 +2286,7 @@ function readObjects(ss, name) {
         saveLocal();
         renderAll();
       }
+      scheduleAutoSync();
       closeModal('modal-site');
       showToast(t('saveBtn') + ' ✓');
     };
@@ -2478,6 +2590,7 @@ function readObjects(ss, name) {
         if (sIdx > -1) state.sites[sIdx].updatedAt = now;
         sortSitesByRecentActivity(); saveLocal(); renderAll();
       }
+      scheduleAutoSync();
       closeModal('modal-tx');
       showToast(t('saveBtn') + ' ✓');
     };
@@ -2540,6 +2653,7 @@ function readObjects(ss, name) {
       const data = { isClosed: true, closedAt: now, closedBy: state.deviceUser, closedByName: pName, settledAmount: amount, updatedAt: now };
       if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', siteId), data);
       else { const idx = state.sites.findIndex(s => s.id === siteId); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      scheduleAutoSync();
       showToast(t('closedBannerTitle'));
     };
 
@@ -2549,6 +2663,7 @@ function readObjects(ss, name) {
       const data = { isClosed: true, closedAt: now, closedBy: state.deviceUser, closedByName: uName, updatedAt: now };
       if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', siteId), data);
       else { const idx = state.sites.findIndex(s => s.id === siteId); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      scheduleAutoSync();
       showToast(t('closedBannerTitle'));
     };
 
@@ -2558,6 +2673,7 @@ function readObjects(ss, name) {
       const data = { isClosed: false, updatedAt: Date.now() };
       if (firebaseReady && currentUser) await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id), data);
       else { const idx = state.sites.findIndex(s => s.id === site.id); if (idx > -1) state.sites[idx] = { ...state.sites[idx], ...data }; saveLocal(); renderAll(); }
+      scheduleAutoSync();
       showToast(t('reopenShort') + ' ✓');
     };
 
@@ -2571,12 +2687,15 @@ function readObjects(ss, name) {
       yes.onclick = async () => {
         const txsToDel = state.transactions.filter(x => x.siteId === site.id);
         if (firebaseReady && currentUser) {
-          for (const x of txsToDel) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', x.id));
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id));
+          for (const x of txsToDel) { markDeletedTx(x.id); await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', x.id)); }
+          markDeletedSite(site.id); await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id));
+          saveLocal(); scheduleAutoSync();
         } else {
+          txsToDel.forEach(x => markDeletedTx(x.id));
+          markDeletedSite(site.id);
           state.transactions = state.transactions.filter(x => x.siteId !== site.id);
           state.sites = state.sites.filter(s => s.id !== site.id);
-          saveLocal(); renderAll();
+          saveLocal(); renderAll(); scheduleAutoSync();
         }
         state.currentSiteId = null;
         closeModal('modal-confirm');
@@ -2590,8 +2709,8 @@ function readObjects(ss, name) {
       const yes = document.getElementById('confirm-yes-btn');
       yes.textContent = t('del');
       yes.onclick = async () => {
-        if (firebaseReady && currentUser) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', txId));
-        else { state.transactions = state.transactions.filter(x => x.id !== txId); saveLocal(); renderAll(); }
+        if (firebaseReady && currentUser) { markDeletedTx(txId); await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', txId)); saveLocal(); scheduleAutoSync(); }
+        else { markDeletedTx(txId); state.transactions = state.transactions.filter(x => x.id !== txId); saveLocal(); renderAll(); scheduleAutoSync(); }
         closeModal('modal-confirm');
       };
       document.getElementById('modal-confirm').classList.remove('hidden');
@@ -2649,7 +2768,7 @@ function readObjects(ss, name) {
         updatedAt: Date.now()
       };
       if (firebaseReady && currentUser) await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'company'), data, { merge: true });
-      state.settings = data; saveLocal(); renderAll(); closeModal('modal-settings'); showToast(t('saveBtn') + ' ✓');
+      state.settings = data; saveLocal(); renderAll(); closeModal('modal-settings'); scheduleAutoSync(); showToast(t('saveBtn') + ' ✓');
     };
 
     const todayISO = () => new Date().toISOString().split('T')[0];
